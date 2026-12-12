@@ -137,7 +137,7 @@ export type GetRouteMetadata<TTree, TPath extends string> =
   GetRouteNode<TTree, TPath> extends { _metadata: infer TMetadata } ? TMetadata : never;
 
 /**
- * `useCurrentRouteNode`'s signature, shared by both adapters.
+ * `useCurrentRouteNode`'s signature, shared by every adapter.
  *
  * Passing the pathname checks it against the live URL and narrows the result to that
  * route's node. Omitting it keeps the older call shape, and the node comes back as the

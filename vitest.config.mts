@@ -37,7 +37,7 @@ export default defineConfig({
   test: {
     // `tests/*.test-d.ts` are compile-only assertions owned by `tsc -p tests/tsconfig.json`
     // and are deliberately not picked up here. Everything else that runs at runtime is:
-    // `.mjs` for the framework-free suite, `.tsx` for the two adapters' rendering tests.
+    // `.mjs` for the framework-free suite, `.tsx` for the adapters' rendering tests.
     include: ['tests/**/*.test.{ts,tsx,mjs}'],
     // Node by default; the rendering suites opt in per file with a
     // `@vitest-environment jsdom` docblock, so the framework-free tests stay fast.

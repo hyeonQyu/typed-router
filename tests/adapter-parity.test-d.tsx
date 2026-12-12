@@ -27,7 +27,7 @@ const tree = {
           page: z.number().default(1),
         }),
       },
-      // A declared segment: both adapters must read it back as a number, not text.
+      // A declared segment: every adapter must read it back as a number, not text.
       '[id]': { _metadata: { title: 'Detail', paramSchema: z.number() } },
     },
   },

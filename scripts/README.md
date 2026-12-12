@@ -15,7 +15,7 @@ yarn bump <new-version>
 yarn bump 2.1.0
 ```
 
-This command writes the new version to the root `package.json` and to all three package manifests (`core`, `next`, `react`).
+This command writes the new version to the root `package.json` and to all four package manifests (`core`, `next`, `react`, `expo`).
 
 ### 2. Publish Packages
 
