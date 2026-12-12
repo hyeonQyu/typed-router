@@ -6,11 +6,19 @@
  * The imports below are aliased to `src` by `vitest.config.mts`, so a green run always
  * describes the code that is in the tree right now.
  */
+import {
+  appendHrefArgs,
+  assertRouteMatches,
+  attachMetadata,
+  children,
+  defineRoutes,
+  isSameOrAncestorRoute,
+  searchParamKeys,
+} from '@hyeonqyu/typed-router-core';
+import { toRouteObjects } from '@hyeonqyu/typed-router-react';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { z } from 'zod';
-import { assertRouteMatches, attachMetadata, children, defineRoutes, isSameOrAncestorRoute, searchParamKeys } from '@hyeonqyu/typed-router-core';
-import { toRouteObjects } from '@hyeonqyu/typed-router-react';
 
 const routes = defineRoutes({
   home: { _metadata: { title: 'Home' } },
@@ -56,6 +64,29 @@ test('buildHref fills dynamic segments and serialises search params', () => {
   assert.equal(routes.buildHref('/products', { searchParams: { page: 2, sort: 'price-asc' } }), '/products?page=2&sort=price-asc');
   assert.equal(routes.buildHref('/products', { searchParams: { tags: ['a', 'b'] } }), '/products?tags=a&tags=b');
   assert.equal(routes.buildHref('/products', { searchParams: { page: 1 }, hash: 'top' }), '/products?page=1#top');
+});
+
+test('appendHrefArgs applies search params and a hash to a URL that is not a declared path', () => {
+  assert.equal(appendHrefArgs('https://example.com/a'), 'https://example.com/a');
+  assert.equal(appendHrefArgs('https://example.com/a', { hash: 'x' }), 'https://example.com/a#x');
+  assert.equal(
+    appendHrefArgs('/support/contact', { searchParams: { productCode: 'GEN' }, hash: 'form' }),
+    '/support/contact?productCode=GEN#form',
+  );
+  assert.equal(appendHrefArgs('//cdn.example.com/a?v=1', { searchParams: { tags: ['a', 'b'] } }), '//cdn.example.com/a?v=1&tags=a&tags=b');
+  // The same serialisation as `buildHref`: objects as JSON, null and undefined dropped.
+  assert.equal(appendHrefArgs('/a', { searchParams: { f: { x: 1 }, gone: undefined, none: null } }), '/a?f=%7B%22x%22%3A1%7D');
+  // A key the arguments set replaces that key; the rest of the query is kept as written.
+  assert.equal(appendHrefArgs('/a?code=A&ref=x%20y&code=B', { searchParams: { code: 'GEN' } }), '/a?ref=x%20y&code=GEN');
+  assert.equal(appendHrefArgs('/a?my+key=1&other=2', { searchParams: { 'my key': 3 } }), '/a?other=2&my+key=3');
+  // A hash replaces the URL's; without one the URL's hash stays after the new query.
+  assert.equal(appendHrefArgs('/a?v=1#old', { searchParams: { p: 2 } }), '/a?v=1&p=2#old');
+  assert.equal(appendHrefArgs('/a#old', { hash: '#new' }), '/a#new');
+  assert.equal(
+    appendHrefArgs('mailto:hi@example.com', { searchParams: { subject: 'Hi there' } }),
+    'mailto:hi@example.com?subject=Hi+there',
+  );
+  assert.throws(() => appendHrefArgs('/a', { searchParams: { m: new Map() } }), /search param "m" for "\/a" cannot be serialised/);
 });
 
 test('buildHref refuses to emit a literal [param] placeholder', () => {
@@ -218,18 +249,12 @@ const roundTrip = (searchParams) => {
 };
 
 test('objects round-trip through buildHref and parseSearchParams', () => {
-  assert.equal(
-    serial.buildHref('/search', { searchParams: { f: { min: 1, max: 9 } } }),
-    '/search?f=%7B%22min%22%3A1%2C%22max%22%3A9%7D',
-  );
+  assert.equal(serial.buildHref('/search', { searchParams: { f: { min: 1, max: 9 } } }), '/search?f=%7B%22min%22%3A1%2C%22max%22%3A9%7D');
   assert.deepEqual(roundTrip({ f: { min: 1, max: 9 } }), { f: { min: 1, max: 9 } });
 });
 
 test('nested arrays round-trip instead of comma-joining', () => {
-  assert.equal(
-    serial.buildHref('/search', { searchParams: { grid: [[1, 2], [3]] } }),
-    '/search?grid=%5B1%2C2%5D&grid=%5B3%5D',
-  );
+  assert.equal(serial.buildHref('/search', { searchParams: { grid: [[1, 2], [3]] } }), '/search?grid=%5B1%2C2%5D&grid=%5B3%5D');
   assert.deepEqual(roundTrip({ grid: [[1, 2], [3]] }), { grid: [[1, 2], [3]] });
   assert.deepEqual(roundTrip({ grid: [[1, 2]] }), { grid: [[1, 2]] });
 });

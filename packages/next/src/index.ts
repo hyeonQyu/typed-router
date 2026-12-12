@@ -8,6 +8,7 @@ export {
   PathParamsParseError,
   RouteMismatchError,
   SearchParamsParseError,
+  appendHrefArgs,
   buildHref,
   children,
   collectRoutes,

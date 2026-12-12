@@ -205,6 +205,7 @@ export const routes = bindRoutes(linked, {
 ```
 
 - The resolver receives `{ pathname, metadata, params, searchParams, hash }`. Return a URL to go there, or `undefined` to keep the route's own href. The library reads no metadata key: `href` above is the app's own field.
+- The `searchParams` and `hash` passed to `push`, `replace` or `TypedLink` are applied to the returned URL, serialised as for the route's own href: `push('/blog', { searchParams: { ref: 'nav' } })` goes to `https://blog.example.com/en?ref=nav`. A key passed replaces that key in the URL's query, the rest of the query stays, and a hash passed replaces the URL's hash. To leave one out, don't pass it. Core's `appendHrefArgs(url, { searchParams, hash })` does the same merge for code outside the router.
 - An absolute URL needs nothing special. `push` hard-navigates to it, `TypedLink` renders a plain anchor, and `prefetch` skips it.
 - Because it is a hook, the resolver can depend on the locale or any other context. Return the same function across renders (`useCallback`): `useTypedRouter` hands out a new router object whenever it changes.
 - With the option set, `TypedLink` runs the hook too, so render it from client components. Without the option nothing changes.

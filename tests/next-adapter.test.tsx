@@ -221,7 +221,11 @@ describe('useResolveHref', () => {
   // A tree whose `/blog` lives on another domain, as a shared package plus an app's metadata would declare it.
   const linked = bindRoutes(
     attachCoreMetadata(
-      defineCoreRoutes({ home: { _metadata: {} }, blog: { _metadata: {} }, products: { '[id]': { _metadata: {} } } }),
+      defineCoreRoutes({
+        home: { _metadata: {} },
+        blog: { _metadata: { searchParamsSchema: z.object({ ref: z.string().optional(), tags: z.array(z.string()).optional() }) } },
+        products: { '[id]': { _metadata: {} } },
+      }),
     ).withMeta<{ href?: (context: { language: string }) => string }>()({
       '/blog': { href: ({ language }) => `https://blog.example.com/${language}` },
     }),
@@ -256,6 +260,26 @@ describe('useResolveHref', () => {
     expect(router.push).toHaveBeenCalledWith('https://blog.example.com/ko', { scroll: undefined });
     expect(router.replace).toHaveBeenCalledWith('https://blog.example.com/ko', { scroll: false });
     expect(screen.getByRole('link', { name: 'blog' }).getAttribute('href')).toBe('https://blog.example.com/ko');
+  });
+
+  test('a resolved URL keeps the search params and hash the caller passed', () => {
+    const { TypedLink } = linked;
+    const Probe = () => {
+      const typed = linked.useTypedRouter();
+      typed.push('/blog', { searchParams: { ref: 'nav' }, hash: 'latest' });
+      typed.replace('/blog', { hash: 'top' });
+      return (
+        <TypedLink href="/blog" searchParams={{ tags: ['a', 'b'] }}>
+          blog
+        </TypedLink>
+      );
+    };
+
+    at('/home', <Probe />);
+
+    expect(router.push).toHaveBeenCalledWith('https://blog.example.com/en?ref=nav#latest', { scroll: undefined });
+    expect(router.replace).toHaveBeenCalledWith('https://blog.example.com/en#top', { scroll: undefined });
+    expect(screen.getByRole('link', { name: 'blog' }).getAttribute('href')).toBe('https://blog.example.com/en?tags=a&tags=b');
   });
 
   test('a route the resolver returns nothing for keeps its own href', () => {
