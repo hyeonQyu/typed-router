@@ -11,6 +11,7 @@ typed-router turns your route map into a single typed object. You declare it onc
 ```bash
 npm install @hyeonqyu/typed-router-next zod   # Next.js App Router or Pages Router
 npm install @hyeonqyu/typed-router-react zod  # React Router
+npx expo install @hyeonqyu/typed-router-expo zod  # Expo Router
 ```
 
 `zod` is optional — only routes that validate their search params need it, any [Standard Schema](https://standardschema.dev) validator works too, and a route that only names its keys needs none ([`searchParamKeys`](#naming-keys-without-a-validator)).
@@ -19,8 +20,9 @@ npm install @hyeonqyu/typed-router-react zod  # React Router
 
 - **[Next.js App Router →](./packages/next/README.md)** · [Pages Router →](./packages/next/README.md#9-the-pages-router)
 - **[React Router →](./packages/react/README.md)**
+- **[Expo Router →](./packages/expo/README.md)**
 
-The rest of this page explains the ideas both guides build on.
+The rest of this page explains the ideas every guide builds on.
 
 ## Comparison
 
@@ -91,7 +93,7 @@ The root takes no children: `app/page.tsx` is a file, so every other route is it
 
 ## Type-safe navigation
 
-From that declaration, `routes` derives every pathname (`/products`, `/products/[id]`, `/cart`, …) as a compile-time string union, and — the part that actually catches bugs — ties each pathname to exactly the arguments it needs. `useTypedRouter()` is one of the hooks `routes` gives you; both framework guides show the rest.
+From that declaration, `routes` derives every pathname (`/products`, `/products/[id]`, `/cart`, …) as a compile-time string union, and — the part that actually catches bugs — ties each pathname to exactly the arguments it needs. `useTypedRouter()` is one of the hooks `routes` gives you; each framework guide shows the rest.
 
 ```ts
 const router = useTypedRouter();
@@ -279,9 +281,21 @@ Each attached tree is walked once more by the compiler, which costs about one le
 
 An app that needs the shared tree's hooks but none of its own metadata binds it instead: `bindRoutes(accountRoutes)` from `-next`, or from `-next/pages` on the Pages Router, returns the adapter on the tree as it is, with no copy and no patch.
 
+### Mounting a tree under a prefix
+
+A feature package declares its tree from its own root, and each app decides where it lives. On Expo Router, the app wraps the feature's screens in the tree's `Mount`:
+
+```tsx
+<notesRoutes.Mount prefix="/notes">
+  <Stack />
+</notesRoutes.Mount>
+```
+
+Inside it, the feature's `push('/note/[id]', …)` goes to `/notes/note/7`, and `useTypedParams('/note/[id]')` on `/notes/note/7` still returns `{ id: 7 }`. Without a `Mount`, the tree lives at `/` exactly as before, so the same feature runs unchanged in an app of its own. [Details in the Expo guide](./packages/expo/README.md#5-mount-a-tree-under-a-prefix). The prefix helpers behind it — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — are in core; the Next.js and React Router adapters do not take a prefix yet.
+
 ## Framework-agnostic use
 
-The route tree is plain data. `@hyeonqyu/typed-router-core` exposes the same declaration with no React dependency at all — for scripts, tests, or a sitemap generator — and the `routes` object from either framework package carries these same methods alongside its hooks:
+The route tree is plain data. `@hyeonqyu/typed-router-core` exposes the same declaration with no React dependency at all — for scripts, tests, or a sitemap generator — and the `routes` object from any framework package carries these same methods alongside its hooks:
 
 ```ts
 import { defineRoutes } from '@hyeonqyu/typed-router-core';
@@ -315,6 +329,8 @@ test('the route tree matches src/app', () => {
 
 It reports both directions — a declared route whose page was deleted, and a page the tree never declared — and reads Next's conventions the way Next does: `(group)` and `@slot` folders add no URL segment while pages under them still count, and `(.)` intercepts, `_folder`, `route.ts` and `default.tsx` address no pathname at all. It reads the filesystem, so it lives on its own entry point and never reaches your browser bundle. [Details in the Next guide](./packages/next/README.md#7-keep-the-tree-and-srcapp-in-step). On the Pages Router, `assertRoutesMatchPagesDir(routes, 'src/pages')` does the same for `pages/`.
 
+Expo Router is the same as Next in this respect: `app/` decides. `assertRoutesMatchAppDir` from `@hyeonqyu/typed-router-expo/check` reads Expo's conventions instead — `index` files, `(group)` folders, platform variants, and `_layout` / `+not-found` / `+api` files that are not screens. [Details in the Expo guide](./packages/expo/README.md#6-keep-the-tree-and-app-in-step).
+
 ## Packages
 
 | package | for |
@@ -322,6 +338,7 @@ It reports both directions — a declared route whose page was deleted, and a pa
 | [`@hyeonqyu/typed-router-core`](./packages/core/README.md) | the tree, types and URL helpers — framework-free |
 | [`@hyeonqyu/typed-router-next`](./packages/next/README.md) | Next.js App Router, and the Pages Router via `/pages` |
 | [`@hyeonqyu/typed-router-react`](./packages/react/README.md) | React Router 6/7 library mode |
+| [`@hyeonqyu/typed-router-expo`](./packages/expo/README.md) | Expo Router 57+, on iOS, Android and the web |
 
 ### React Router 7 framework mode
 
@@ -341,6 +358,13 @@ yarn workspace react-example dev                     # http://localhost:5173
 yarn workspace react-router-framework-example dev    # http://localhost:5174
 ```
 
+Three more show one Expo feature mounted in two apps — [`expo-notes-feature`](./examples/expo-notes-feature) is the feature, [`expo-standalone-example`](./examples/expo-standalone-example) mounts it at `/` and [`expo-host-example`](./examples/expo-host-example) under `/notes`, with no change to the feature:
+
+```bash
+yarn workspace expo-standalone-example web
+yarn workspace expo-host-example web
+```
+
 The React example also carries a permission-gated menu built from `routes.collected` and `resolveMetadata`, so the `accessible` metadata built-in is demonstrated rather than only described.
 
 ## Upgrading from 1.x
@@ -357,7 +381,7 @@ yarn test    # type-level assertions, then the runtime and rendering suites
 yarn lint
 ```
 
-`yarn test` is two suites. `tsc -p tests/tsconfig.json` runs the type-level assertions — half positive, half `@ts-expect-error` — so it fails both when something that should compile stops compiling *and* when something that should be rejected starts slipping through. Then `vitest` runs everything that only exists at runtime: the framework-free suite, both adapters rendered under jsdom with Testing Library, and the drift check against throwaway `app/` directories on disk. Every one of them resolves the packages to `src`, so a green run can never describe code that is no longer there.
+`yarn test` is two suites. `tsc -p tests/tsconfig.json` runs the type-level assertions — half positive, half `@ts-expect-error` — so it fails both when something that should compile stops compiling *and* when something that should be rejected starts slipping through. Then `vitest` runs everything that only exists at runtime: the framework-free suite, every adapter rendered under jsdom with Testing Library, and the drift checks against throwaway `app/` directories on disk. Every one of them resolves the packages to `src`, so a green run can never describe code that is no longer there.
 
 CI runs `lint`, `type`, `test` and `build` on Node 20 and 22 for every pull request.
 

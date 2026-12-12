@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "typed-router host example",
+    "slug": "typed-router-expo-host-example",
+    "scheme": "typedrouterhost",
+    "platforms": ["ios", "android", "web"],
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-router"]
+  }
+}

@@ -6,6 +6,7 @@ Most applications should install an adapter instead:
 
 - [`@hyeonqyu/typed-router-next`](https://www.npmjs.com/package/@hyeonqyu/typed-router-next) — Next.js App Router
 - [`@hyeonqyu/typed-router-react`](https://www.npmjs.com/package/@hyeonqyu/typed-router-react) — React Router 6/7
+- [`@hyeonqyu/typed-router-expo`](https://www.npmjs.com/package/@hyeonqyu/typed-router-expo) — Expo Router
 
 Use this package directly when you want the tree without any router — on a server, in a CLI, or in tests:
 
@@ -47,6 +48,8 @@ const ia = attachMetadata(routes).withMeta<{ title: string }>()({
 
 ia.getMetadata('/products/[id]').title;  // 'Product'
 ```
+
+A tree can be mounted under a path prefix — a feature declared from its own root, placed at `/notes` by the app that hosts it. The helpers an adapter uses for that are here: `joinPathPrefix('/notes', href)` puts a built href under the prefix, `stripPathPrefix('/notes', url)` takes it off a live URL before matching (`null` outside it), and `normalizePathPrefix` validates one. `routes.buildHref` itself never adds a prefix.
 
 Search params round-trip: objects and nested arrays are written as JSON and read back as themselves, and a value with no faithful text form (`NaN`, a symbol, a `Map`, a cycle) throws instead of becoming `[object Object]`. `Date` is written as ISO, so declare those fields `z.coerce.date()`.
 

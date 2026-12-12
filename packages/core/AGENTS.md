@@ -11,13 +11,15 @@ cannot answer it. Under `@hyeonqyu/typed-router-react`, `toRouteObjects()` build
 tree, so nothing can exist outside it. Under `@hyeonqyu/typed-router-next`, the `app/` directory
 decides route existence and the tree mirrors it by hand; the compiler does not check the two agree,
 so that adapter ships `assertRoutesMatchAppDir` on its own `/check` entry point to verify it in a
-test. The core package never touches the filesystem, so it derives types and metadata from what you
+test. `@hyeonqyu/typed-router-expo` is in the same position as Next — Expo Router's `app/` decides —
+and ships its own `/check` entry for Expo's conventions. The core package never touches the filesystem, so it derives types and metadata from what you
 declared and makes no claim about what is actually routable.
 
 ## Most apps should install an adapter, not this package
 
 - **Next.js App Router** → [`@hyeonqyu/typed-router-next`](https://www.npmjs.com/package/@hyeonqyu/typed-router-next)
 - **React Router 6/7** → [`@hyeonqyu/typed-router-react`](https://www.npmjs.com/package/@hyeonqyu/typed-router-react)
+- **Expo Router** → [`@hyeonqyu/typed-router-expo`](https://www.npmjs.com/package/@hyeonqyu/typed-router-expo)
 
 The adapters re-export most of this surface, so a consumer imports from **one** package only. Import
 `@hyeonqyu/typed-router-core` directly only when there is no router: server / edge handlers, CLIs,
@@ -227,6 +229,8 @@ const nav = adminRoutes.collected
 ```ts
 buildHref('/products/[id]', { params: { id: 7 }, searchParams: { page: 2 } }); // untyped builder
 appendHrefArgs('https://example.com/a?v=1', { searchParams: { page: 2 }, hash: 'top' }); // 'https://example.com/a?v=1&page=2#top'
+joinPathPrefix('/notes', '/note/7?mode=edit');          // '/notes/note/7?mode=edit' — a tree mounted at /notes
+stripPathPrefix('/notes', '/notes/note/7');             // '/note/7'; null for a URL outside the prefix
 const collected = collectRoutes(someRawTree);           // navigable routes from a bare object
 matchRoute(collected, '/products/7');                   // the matcher behind routes.match
 parseSearchParams(z.object({ page: z.number() }), { page: '4' }); // { page: 4 }
@@ -273,7 +277,8 @@ your navigation functions inherit the same required/optional/forbidden argument 
 4. **No generics, no currying, no provider.** `defineRoutes({...})` only. There is no
    `AppRoutesProvider`, no `useAppRoutes`, no `createAppRoutes<M,C>()`. The *only* curried form is
    `defineRoutes.withMeta<TMetadata, TContext>()({...})` — note the empty `()` between the type
-   arguments and the tree.
+   arguments and the tree. The one component an adapter adds is the Expo adapter's optional
+   `routes.Mount`, which places a tree under a path prefix; a tree with no `Mount` needs nothing.
 5. **Declare a `searchParamsSchema` on any route whose query string you read.** For a schema-less route
    `SearchParams<...>` and `routes.parseSearchParams(path, ...)` are both `never`, so *any* field read is a
    compile error (`TS2339: Property 'x' does not exist on type 'never'`). At runtime the call still returns a
@@ -333,6 +338,9 @@ your navigation functions inherit the same required/optional/forbidden argument 
 | `buildHref` | `(path, args?) => string` | Standalone untyped builder. Throws on a missing dynamic or catch-all param. |
 | `appendHrefArgs` | `(url, { searchParams?, hash? }?) => string` | Applies search params and a hash to a URL that is not a declared path (absolute, protocol-relative or relative), serialised as `buildHref` does. A passed key replaces that key in the URL's query, the rest is kept as written; a passed hash replaces the URL's. With neither, returns the URL unchanged. |
 | `matchRoute` | `(routes: CollectedRoute[], url) => RouteMatch \| null` | Standalone matcher. |
+| `normalizePathPrefix` | `(prefix) => string` | A mount prefix in canonical form: `'/notes/'` → `'/notes'`, `'/'` stays `'/'`. Throws on a missing leading `/`, a query or hash, and a pattern segment such as `[id]` — a prefix is a live pathname. |
+| `joinPathPrefix` | `(prefix, href) => string` | Puts a built href under a mount prefix, query and hash kept: the tree's `/` becomes the bare prefix. A `/` prefix returns the href unchanged. Throws on anything but a single-slash path (an absolute or protocol-relative URL). |
+| `stripPathPrefix` | `(prefix, url) => string \| null` | The part of a live URL under the prefix, compared by decoded segment (`/notesy` is outside `/notes`); the prefix itself reads as `/`. `null` when the URL is outside it. |
 | `collectRoutes` | `(tree, basePath?) => CollectedRoute[]` | Lists navigable routes from a raw tree, skipping `(group)` keys. |
 | `parseSearchParams` | `(schema, raw, options?, path?) => Record<string, unknown>` | Standalone parser. No schema → returns a copy of `raw`. |
 | `parsePathParams` | `(schemas, raw, options?, path?) => Record<string, unknown>` | Standalone path-param parser. `schemas` is `Record<segmentName, schema>`. |

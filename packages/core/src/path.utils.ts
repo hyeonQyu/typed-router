@@ -140,7 +140,8 @@ const matchSegments = (
   return index === parts.length ? { params, score } : null;
 };
 
-const safeDecode = (value: string): string => {
+/** `decodeURIComponent`, or the text as it was when it is not valid percent-encoding. Internal to core. */
+export const safeDecode = (value: string): string => {
   try {
     return decodeURIComponent(value);
   } catch {

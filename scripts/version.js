@@ -6,7 +6,7 @@ const path = require('path');
 const ROOT_DIR = path.join(__dirname, '..');
 const ROOT_PACKAGE_JSON_PATH = path.join(ROOT_DIR, 'package.json');
 const PACKAGES_DIR = path.join(ROOT_DIR, 'packages');
-const PACKAGE_NAMES = ['core', 'next', 'react'];
+const PACKAGE_NAMES = ['core', 'next', 'react', 'expo'];
 
 const updateVersion = (newVersion) => {
   // Update root package.json

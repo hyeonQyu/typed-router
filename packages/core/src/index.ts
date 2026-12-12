@@ -54,6 +54,8 @@ export {
   type SegmentPattern,
 } from './path.utils';
 
+export { joinPathPrefix, normalizePathPrefix, stripPathPrefix } from './pathPrefix.utils';
+
 export {
   PathParamsParseError,
   parsePathParams,

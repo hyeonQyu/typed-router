@@ -7,7 +7,7 @@ const readline = require('readline');
 
 const ROOT_DIR = path.join(__dirname, '..');
 const PACKAGES_DIR = path.join(ROOT_DIR, 'packages');
-const PACKAGE_NAMES = ['core', 'next', 'react'];
+const PACKAGE_NAMES = ['core', 'next', 'react', 'expo'];
 
 const getRootVersion = () => {
   const rootPackageJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf-8'));

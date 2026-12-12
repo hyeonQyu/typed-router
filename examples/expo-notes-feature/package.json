@@ -1,0 +1,31 @@
+{
+  "name": "expo-notes-feature",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A shared feature package — its route tree and screens — mounted by two Expo apps at different paths",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hyeonqyu/typed-router-core": "workspace:*",
+    "@hyeonqyu/typed-router-expo": "workspace:*",
+    "zod": "^3.24.1"
+  },
+  "peerDependencies": {
+    "expo-router": "*",
+    "react": "*",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "@expo/log-box": "~58.0.16",
+    "@expo/metro-runtime": "~58.0.19",
+    "@types/react": "^19.2.5",
+    "expo": "~58.1.3",
+    "expo-router": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "typescript": "^5.9.3"
+  }
+}
