@@ -1,4 +1,11 @@
-import { buildHref, type BuildHrefArgs, type RouteMetadata, type RoutePaths, type RouteTree } from '@hyeonqyu/typed-router-core';
+import {
+  appendHrefArgs,
+  buildHref,
+  type BuildHrefArgs,
+  type RouteMetadata,
+  type RoutePaths,
+  type RouteTree,
+} from '@hyeonqyu/typed-router-core';
 
 /** The route a navigation is headed for, as `useResolveHref`'s resolver sees it. */
 export type ResolveHrefRoute<TTree> = BuildHrefArgs & {
@@ -45,7 +52,10 @@ const useNoResolver: UseRawResolveHref = () => undefined;
 export const toResolverHook = <TTree>(options?: BindRoutesOptions<TTree>): UseRawResolveHref =>
   (options?.useResolveHref as UseRawResolveHref | undefined) ?? useNoResolver;
 
-/** The resolver's URL when it returns one, the route's own href otherwise. */
+/**
+ * The resolver's URL when it returns one, carrying the caller's search params and hash,
+ * the route's own href otherwise.
+ */
 export const toHref = (
   routes: RouteTree<unknown>,
   resolve: ResolveHref<unknown> | undefined,
@@ -60,7 +70,7 @@ export const toHref = (
     hash: args?.hash,
   });
 
-  return resolved ?? buildHref(pathname, args);
+  return resolved === undefined ? buildHref(pathname, args) : appendHrefArgs(resolved, args);
 };
 
 /** `https://…`, `mailto:…`, `//cdn…` — a URL that leaves the app, so there is nothing to prefetch. */

@@ -226,6 +226,7 @@ const nav = adminRoutes.collected
 
 ```ts
 buildHref('/products/[id]', { params: { id: 7 }, searchParams: { page: 2 } }); // untyped builder
+appendHrefArgs('https://example.com/a?v=1', { searchParams: { page: 2 }, hash: 'top' }); // 'https://example.com/a?v=1&page=2#top'
 const collected = collectRoutes(someRawTree);           // navigable routes from a bare object
 matchRoute(collected, '/products/7');                   // the matcher behind routes.match
 parseSearchParams(z.object({ page: z.number() }), { page: '4' }); // { page: 4 }
@@ -330,6 +331,7 @@ your navigation functions inherit the same required/optional/forbidden argument 
 | `resolveMetadata` | `(metadata, context) => TMetadata \| undefined` | Resolves `title`/`label`/`description`/`accessible`; shallow copy, other fields untouched. |
 | `resolveMetadataValue` | `(value, context) => TValue \| undefined` | Resolves one `T \| ((ctx) => T)` metadata value. |
 | `buildHref` | `(path, args?) => string` | Standalone untyped builder. Throws on a missing dynamic or catch-all param. |
+| `appendHrefArgs` | `(url, { searchParams?, hash? }?) => string` | Applies search params and a hash to a URL that is not a declared path (absolute, protocol-relative or relative), serialised as `buildHref` does. A passed key replaces that key in the URL's query, the rest is kept as written; a passed hash replaces the URL's. With neither, returns the URL unchanged. |
 | `matchRoute` | `(routes: CollectedRoute[], url) => RouteMatch \| null` | Standalone matcher. |
 | `collectRoutes` | `(tree, basePath?) => CollectedRoute[]` | Lists navigable routes from a raw tree, skipping `(group)` keys. |
 | `parseSearchParams` | `(schema, raw, options?, path?) => Record<string, unknown>` | Standalone parser. No schema → returns a copy of `raw`. |

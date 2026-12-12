@@ -205,6 +205,7 @@ export const routes = bindRoutes(linked, {
 ```
 
 - resolver는 `{ pathname, metadata, params, searchParams, hash }`를 받습니다. URL을 반환하면 그곳으로 가고, `undefined`를 반환하면 라우트 자신의 href를 씁니다. 라이브러리는 어떤 메타데이터 키에도 의미를 두지 않습니다. 위의 `href`는 앱이 정한 필드입니다.
+- `push`, `replace`, `TypedLink`에 넘긴 `searchParams`와 `hash`는 반환된 URL에 붙고, 라우트 자신의 href와 같은 규칙으로 직렬화됩니다. `push('/blog', { searchParams: { ref: 'nav' } })`는 `https://blog.example.com/en?ref=nav`로 갑니다. 넘긴 키는 URL 쿼리의 같은 키를 대체하고 나머지 쿼리는 그대로 남으며, 넘긴 hash는 URL의 hash를 대체합니다. 붙이고 싶지 않은 값은 넘기지 마세요. 라우터 밖의 코드에서는 core의 `appendHrefArgs(url, { searchParams, hash })`로 같은 병합을 할 수 있습니다.
 - 절대 URL이라고 따로 처리할 것은 없습니다. `push`는 그 주소로 하드 네비게이션하고, `TypedLink`는 일반 앵커를 렌더하며, `prefetch`는 건너뜁니다.
 - 훅이므로 resolver가 로케일 같은 컨텍스트에 의존할 수 있습니다. 렌더마다 같은 함수를 반환하세요(`useCallback`). 함수가 바뀌면 `useTypedRouter`가 새 router 객체를 내줍니다.
 - 옵션을 넘기면 `TypedLink`도 이 훅을 실행하므로 클라이언트 컴포넌트에서 렌더해야 합니다. 옵션을 넘기지 않으면 아무것도 달라지지 않습니다.

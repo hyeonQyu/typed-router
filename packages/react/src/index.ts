@@ -7,6 +7,7 @@ export {
   METADATA_KEY,
   PathParamsParseError,
   SearchParamsParseError,
+  appendHrefArgs,
   buildHref,
   children,
   collectRoutes,

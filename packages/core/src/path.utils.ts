@@ -377,7 +377,49 @@ export const buildHref = (path: string, args?: BuildHrefArgs): string => {
   }
 
   const pathname = `/${parts.join('/')}`;
-  const hash = args?.hash ? (args.hash.startsWith('#') ? args.hash : `#${args.hash}`) : '';
 
-  return `${pathname}${toSearchParamsString(args?.searchParams, path)}${hash}`;
+  return `${pathname}${toSearchParamsString(args?.searchParams, path)}${toHashString(args?.hash)}`;
+};
+
+const toHashString = (hash: string | undefined): string => (hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '');
+
+/** Decodes a raw query key the way `URLSearchParams` would, keeping it as-is when it is malformed. */
+const decodeQueryKey = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, ' '));
+  } catch {
+    return raw;
+  }
+};
+
+export type HrefArgs = Pick<BuildHrefArgs, 'searchParams' | 'hash'>;
+
+/**
+ * Applies search params and a hash to a URL that is not a declared path — absolute
+ * (`https://…`), protocol-relative or relative — serialising them as `buildHref` does.
+ *
+ * A key the arguments set replaces that key in the URL's query; the rest of the query is
+ * kept as written. A hash replaces the URL's hash. With neither, the URL comes back unchanged.
+ */
+export const appendHrefArgs = (url: string, args?: HrefArgs): string => {
+  const hashIndex = url.indexOf('#');
+  const beforeHash = hashIndex === -1 ? url : url.slice(0, hashIndex);
+  const urlHash = hashIndex === -1 ? '' : url.slice(hashIndex);
+
+  const queryIndex = beforeHash.indexOf('?');
+  const base = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex);
+  const urlQuery = queryIndex === -1 ? '' : beforeHash.slice(queryIndex + 1);
+
+  const added = toSearchParamsString(args?.searchParams, url).slice(1);
+  let query = urlQuery;
+
+  if (added) {
+    const replaced = new Set(new URLSearchParams(added).keys());
+    const kept = urlQuery.split('&').filter((pair) => pair !== '' && !replaced.has(decodeQueryKey(pair.split('=', 1)[0] ?? '')));
+    query = [...kept, added].join('&');
+  }
+
+  const search = query || queryIndex !== -1 ? `?${query}` : '';
+
+  return `${base}${search}${toHashString(args?.hash) || urlHash}`;
 };

@@ -305,7 +305,9 @@ describe('useResolveHref', () => {
   const Language = createContext('en');
 
   const linked = bindRoutes(
-    attachCoreMetadata(defineCoreRoutes({ home: { _metadata: {} }, blog: { _metadata: {} } })).withMeta<{
+    attachCoreMetadata(
+      defineCoreRoutes({ home: { _metadata: {} }, blog: { _metadata: { searchParamsSchema: z.object({ ref: z.string().optional() }) } } }),
+    ).withMeta<{
       href?: (context: { language: string }) => string;
     }>()({
       '/blog': { href: ({ language }) => `https://blog.example.com/${language}` },
@@ -353,6 +355,32 @@ describe('useResolveHref', () => {
     expect(router.prefetch).toHaveBeenCalledWith('/home');
     expect(screen.getByRole('link', { name: 'blog' }).getAttribute('href')).toBe('https://blog.example.com/ko');
     expect(screen.getByRole('link', { name: 'home' }).getAttribute('href')).toBe('/home');
+  });
+
+  test('a resolved URL keeps the search params and hash the caller passed', async () => {
+    const { TypedLink } = linked;
+    let typed: ReturnType<typeof linked.useTypedRouter> | undefined;
+    const Probe = () => {
+      typed = linked.useTypedRouter();
+      return (
+        <TypedLink href="/blog" searchParams={{ ref: 'nav' }} hash="latest">
+          blog
+        </TypedLink>
+      );
+    };
+
+    setPage('/home', '/home');
+    render(<Probe />);
+
+    await typed!.push('/blog', { searchParams: { ref: 'nav' }, hash: 'latest' });
+    await typed!.replace('/blog', { hash: 'top' });
+
+    expect(router.push).toHaveBeenCalledWith('https://blog.example.com/en?ref=nav#latest', undefined, {
+      scroll: undefined,
+      shallow: undefined,
+    });
+    expect(router.replace).toHaveBeenCalledWith('https://blog.example.com/en#top', undefined, { scroll: undefined, shallow: undefined });
+    expect(screen.getByRole('link', { name: 'blog' }).getAttribute('href')).toBe('https://blog.example.com/en?ref=nav#latest');
   });
 });
 

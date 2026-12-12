@@ -35,6 +35,7 @@ export type {
 export {
   METADATA_KEY,
   RouteMismatchError,
+  appendHrefArgs,
   assertRouteMatches,
   buildHref,
   collectRoutes,
@@ -47,6 +48,7 @@ export {
   type BuildHrefArgs,
   type CollectedRoute,
   type GetCollectedRoute,
+  type HrefArgs,
   type RouteMatch,
   type RouteParams,
   type SegmentPattern,

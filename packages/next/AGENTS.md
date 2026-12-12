@@ -209,7 +209,7 @@ export const routes = bindRoutes(shared); // same paths, schemas and parsers; ho
 
 `bindRoutes` takes any core route tree, including core's `attachMetadata` result. If the app also attaches metadata, this package's `attachMetadata(shared)(patch)` does both in one step. Never copy the shared tree's keys into a second `defineRoutes` call.
 
-When a route is in the tree but served elsewhere (a blog on another domain), pass `bindRoutes(tree, { useResolveHref })`. `useResolveHref` is a hook returning `({ pathname, metadata, params, searchParams, hash }) => string | undefined`. `push`, `replace`, `prefetch` and `TypedLink` use the returned URL, or the route's own href on `undefined`. `prefetch` skips absolute URLs. The library reads no metadata key: the app picks the field that holds the destination. Return a stable function (`useCallback`). With the option set, render `TypedLink` from client components. `/pages`'s `bindRoutes` takes the same option.
+When a route is in the tree but served elsewhere (a blog on another domain), pass `bindRoutes(tree, { useResolveHref })`. `useResolveHref` is a hook returning `({ pathname, metadata, params, searchParams, hash }) => string | undefined`. `push`, `replace`, `prefetch` and `TypedLink` use the returned URL, or the route's own href on `undefined`. The caller's `searchParams` and `hash` are applied to the returned URL with core's `appendHrefArgs`: a passed key replaces that key in its query, a passed hash replaces its hash. `prefetch` skips absolute URLs. The library reads no metadata key: the app picks the field that holds the destination. Return a stable function (`useCallback`). With the option set, render `TypedLink` from client components. `/pages`'s `bindRoutes` takes the same option.
 
 ## Pages Router
 
