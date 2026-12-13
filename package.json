@@ -26,6 +26,7 @@
     "core": "yarn workspace @hyeonqyu/typed-router-core",
     "react": "yarn workspace @hyeonqyu/typed-router-react",
     "next": "yarn workspace @hyeonqyu/typed-router-next",
+    "expo": "yarn workspace @hyeonqyu/typed-router-expo",
     "test": "tsc -p tests/tsconfig.json --noEmit && vitest run"
   },
   "devDependencies": {
@@ -54,5 +55,9 @@
   },
   "engines": {
     "node": ">=18.0.0"
+  },
+  "resolutions": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }

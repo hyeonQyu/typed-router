@@ -35,3 +35,7 @@ build
 
 # Local-only agent skill definitions
 .agents
+
+# Expo generated files
+.expo
+expo-env.d.ts

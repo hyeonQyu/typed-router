@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "typed-router notes example",
+    "slug": "typed-router-expo-standalone-example",
+    "scheme": "typedrouternotes",
+    "platforms": ["ios", "android", "web"],
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-router"]
+  }
+}

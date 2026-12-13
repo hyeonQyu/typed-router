@@ -13,7 +13,9 @@
       "@hyeonqyu/typed-router-react": ["./packages/react/src"],
       "@hyeonqyu/typed-router-next": ["./packages/next/src"],
       "@hyeonqyu/typed-router-next/check": ["./packages/next/src/check"],
-      "@hyeonqyu/typed-router-next/pages": ["./packages/next/src/pages"]
+      "@hyeonqyu/typed-router-next/pages": ["./packages/next/src/pages"],
+      "@hyeonqyu/typed-router-expo": ["./packages/expo/src"],
+      "@hyeonqyu/typed-router-expo/check": ["./packages/expo/src/check"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"]

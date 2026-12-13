@@ -11,6 +11,7 @@ typed-router는 라우트 맵 전체를 타입이 있는 객체 하나로 만듭
 ```bash
 npm install @hyeonqyu/typed-router-next zod   # Next.js App Router 또는 Pages Router
 npm install @hyeonqyu/typed-router-react zod  # React Router
+npx expo install @hyeonqyu/typed-router-expo zod  # Expo Router
 ```
 
 `zod`는 선택 사항입니다 — search param을 검증하는 라우트에서만 필요하고, [Standard Schema](https://standardschema.dev)를 따르는 검증 라이브러리라면 무엇이든 사용할 수 있으며, 키 이름만 선언하는 라우트에는 필요 없습니다([`searchParamKeys`](#검증-없이-키-이름만-선언하기)).
@@ -19,8 +20,9 @@ npm install @hyeonqyu/typed-router-react zod  # React Router
 
 - **[Next.js App Router →](./packages/next/README.ko.md)** · [Pages Router →](./packages/next/README.ko.md#9-pages-router)
 - **[React Router →](./packages/react/README.ko.md)**
+- **[Expo Router →](./packages/expo/README.ko.md)**
 
-이 페이지의 나머지는 두 가이드가 공통으로 딛고 있는 개념을 설명합니다.
+이 페이지의 나머지는 모든 가이드가 공통으로 딛고 있는 개념을 설명합니다.
 
 ## 다른 라이브러리와 비교
 
@@ -90,7 +92,7 @@ routes.match('/')?.path;    // '/'
 
 ## 타입 안전한 네비게이션
 
-이 선언으로부터 `routes`는 모든 pathname(`/products`, `/products/[id]`, `/cart`, …)을 컴파일 타임 문자열 유니온으로 뽑아내고 — 실제로 버그를 잡아내는 부분인데 — 각 pathname을 정확히 그것이 필요로 하는 인자에 묶습니다. `useTypedRouter()`는 `routes`가 제공하는 훅 중 하나이며, 나머지는 두 프레임워크 가이드에서 각각 다룹니다.
+이 선언으로부터 `routes`는 모든 pathname(`/products`, `/products/[id]`, `/cart`, …)을 컴파일 타임 문자열 유니온으로 뽑아내고 — 실제로 버그를 잡아내는 부분인데 — 각 pathname을 정확히 그것이 필요로 하는 인자에 묶습니다. `useTypedRouter()`는 `routes`가 제공하는 훅 중 하나이며, 나머지는 각 프레임워크 가이드에서 다룹니다.
 
 ```ts
 const router = useTypedRouter();
@@ -278,6 +280,18 @@ routes.paths;                       // accountRoutes.paths와 정확히 같다
 
 공유 트리의 훅만 필요하고 붙일 메타데이터가 없는 앱이라면 바인딩만 하면 됩니다. `-next`의 `bindRoutes(accountRoutes)`(Pages Router에서는 `-next/pages`의 것)는 복사나 패치 없이 트리를 그대로 두고 어댑터만 얹어 돌려줍니다.
 
+### 트리를 prefix 아래에 마운트하기
+
+피처 패키지는 자기 루트를 기준으로 트리를 선언하고, 어디에 둘지는 각 앱이 정합니다. Expo Router에서는 앱이 피처 화면을 트리의 `Mount`로 감쌉니다:
+
+```tsx
+<notesRoutes.Mount prefix="/notes">
+  <Stack />
+</notesRoutes.Mount>
+```
+
+그 안에서 피처의 `push('/note/[id]', …)`는 `/notes/note/7`로 가고, `/notes/note/7`에서 `useTypedParams('/note/[id]')`는 여전히 `{ id: 7 }`을 돌려줍니다. `Mount`가 없으면 트리는 예전과 똑같이 `/`에 있으므로, 같은 피처가 단독 앱에서도 그대로 동작합니다. [자세한 내용은 Expo 가이드](./packages/expo/README.ko.md#5-트리를-prefix-아래에-마운트하기). 이를 받치는 prefix 헬퍼 — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — 는 core에 있습니다. Next.js와 React Router 어댑터는 아직 prefix를 받지 않습니다.
+
 ## 프레임워크 독립적인 사용
 
 라우트 트리는 순수한 데이터입니다. `@hyeonqyu/typed-router-core`는 React 의존성이 전혀 없는 동일한 선언 방식을 제공합니다 — 스크립트, 테스트, sitemap 생성기 같은 곳에서요. 그리고 각 프레임워크 패키지에서 얻는 `routes` 객체도 훅들과 함께 이 메서드들을 똑같이 가지고 있습니다.
@@ -314,6 +328,8 @@ test('라우트 트리가 src/app과 일치한다', () => {
 
 양방향을 모두 보고합니다 — 페이지가 지워진 선언된 라우트, 그리고 트리가 선언한 적 없는 페이지. Next의 컨벤션을 Next와 똑같이 읽습니다: `(group)`과 `@slot` 폴더는 URL 세그먼트를 만들지 않지만 그 아래 페이지는 그대로 라우트로 세고, `(.)` 인터셉트·`_folder`·`route.ts`·`default.tsx`는 자기 pathname이 아예 없습니다. 파일시스템을 읽으므로 별도 엔트리포인트에 있고 브라우저 번들에는 들어가지 않습니다. [자세한 내용은 Next 가이드](./packages/next/README.ko.md#7-트리와-srcapp-어긋남-잡기). Pages Router에서는 `assertRoutesMatchPagesDir(routes, 'src/pages')`가 `pages/`에 대해 같은 검사를 합니다.
 
+Expo Router도 이 점에서는 Next와 같습니다: `app/`이 정합니다. `@hyeonqyu/typed-router-expo/check`의 `assertRoutesMatchAppDir`는 Expo의 컨벤션 — `index` 파일, `(group)` 폴더, 플랫폼 변형, 화면이 아닌 `_layout` / `+not-found` / `+api` 파일 — 을 읽습니다. [자세한 내용은 Expo 가이드](./packages/expo/README.ko.md#6-트리와-app을-맞춰-두기).
+
 ## 패키지 구성
 
 | 패키지 | 용도 |
@@ -321,6 +337,7 @@ test('라우트 트리가 src/app과 일치한다', () => {
 | `@hyeonqyu/typed-router-core` | 트리, 타입, URL 헬퍼 — 프레임워크 독립적 |
 | [`@hyeonqyu/typed-router-next`](./packages/next/README.ko.md) | Next.js App Router, 그리고 `/pages`로 Pages Router |
 | [`@hyeonqyu/typed-router-react`](./packages/react/README.ko.md) | React Router 6/7 라이브러리 모드 |
+| [`@hyeonqyu/typed-router-expo`](./packages/expo/README.ko.md) | Expo Router 57+, iOS·Android·웹 |
 
 ### React Router 7 framework mode
 
@@ -340,6 +357,13 @@ yarn workspace react-example dev                     # http://localhost:5173
 yarn workspace react-router-framework-example dev    # http://localhost:5174
 ```
 
+세 개는 Expo 피처 하나를 두 앱에 붙이는 예제입니다 — [`expo-notes-feature`](./examples/expo-notes-feature)가 피처이고, [`expo-standalone-example`](./examples/expo-standalone-example)은 `/`에, [`expo-host-example`](./examples/expo-host-example)은 `/notes` 아래에 붙이며 피처 코드는 바꾸지 않습니다:
+
+```bash
+yarn workspace expo-standalone-example web
+yarn workspace expo-host-example web
+```
+
 React 예제에는 `routes.collected`와 `resolveMetadata`로 만든 권한 기반 메뉴도 들어 있어서, `accessible` 메타데이터 빌트인이 설명에 그치지 않고 실제로 동작하는 모습을 보여줍니다.
 
 ## 1.x에서 업그레이드하기
@@ -356,7 +380,7 @@ yarn test    # 타입 레벨 어서션, 이어서 런타임·렌더링 스위트
 yarn lint
 ```
 
-`yarn test`는 두 개의 스위트입니다. `tsc -p tests/tsconfig.json`이 타입 레벨 어서션을 돌립니다 — 절반은 정상 통과해야 하는 어서션이고 절반은 `@ts-expect-error`라서, 컴파일되어야 할 코드가 깨졌을 때뿐 아니라 막혀야 할 코드가 몰래 통과하기 시작했을 때도 실패합니다. 그다음 `vitest`가 런타임에만 존재하는 것들을 전부 돌립니다: 프레임워크 독립 스위트, jsdom + Testing Library로 실제 렌더링하는 두 어댑터, 그리고 일회용 `app/` 디렉터리를 디스크에 만들어 검증하는 드리프트 체크. 이 모두가 패키지를 `src`로 해석하므로, 통과한 테스트가 이미 사라진 코드를 설명하는 일은 생기지 않습니다.
+`yarn test`는 두 개의 스위트입니다. `tsc -p tests/tsconfig.json`이 타입 레벨 어서션을 돌립니다 — 절반은 정상 통과해야 하는 어서션이고 절반은 `@ts-expect-error`라서, 컴파일되어야 할 코드가 깨졌을 때뿐 아니라 막혀야 할 코드가 몰래 통과하기 시작했을 때도 실패합니다. 그다음 `vitest`가 런타임에만 존재하는 것들을 전부 돌립니다: 프레임워크 독립 스위트, jsdom + Testing Library로 실제 렌더링하는 모든 어댑터, 그리고 일회용 `app/` 디렉터리를 디스크에 만들어 검증하는 드리프트 체크들. 이 모두가 패키지를 `src`로 해석하므로, 통과한 테스트가 이미 사라진 코드를 설명하는 일은 생기지 않습니다.
 
 CI는 모든 PR에서 Node 20과 22 두 버전에 대해 `lint`, `type`, `test`, `build`를 실행합니다.
 

@@ -1,0 +1,89 @@
+{
+  "name": "@hyeonqyu/typed-router-expo",
+  "version": "2.4.1",
+  "description": "Type-safe routing for Expo Router: one route tree, typed pathnames, params, search params, and mounting a shared tree under a path prefix",
+  "author": "hyeonQyu <dhk0561@naver.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hyeonQyu/typed-router.git"
+  },
+  "homepage": "https://github.com/hyeonQyu/typed-router#readme",
+  "bugs": {
+    "url": "https://github.com/hyeonQyu/typed-router/issues"
+  },
+  "keywords": [
+    "expo",
+    "expo-router",
+    "react-native",
+    "routing",
+    "typescript",
+    "type-safe",
+    "information-architecture"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./check": {
+      "types": "./dist/check.d.ts",
+      "import": "./dist/check.mjs",
+      "require": "./dist/check.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "check": [
+        "./dist/check.d.ts"
+      ]
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "lint": "eslint . --ext .ts,.tsx",
+    "lint:fix": "eslint . --ext .ts,.tsx --fix",
+    "type": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "expo-router": ">=57.0.0",
+    "react": "^19.0.0",
+    "react-native": "*",
+    "zod": "^3.24.0 || ^4.0.0"
+  },
+  "dependencies": {
+    "@hyeonqyu/typed-router-core": "^2.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.5",
+    "expo-router": "^58.1.0",
+    "prettier": "^3.7.4",
+    "react": "^19.3.0",
+    "react-native": "0.88.2",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  }
+}

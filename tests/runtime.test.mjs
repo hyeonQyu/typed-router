@@ -13,7 +13,10 @@ import {
   children,
   defineRoutes,
   isSameOrAncestorRoute,
+  joinPathPrefix,
+  normalizePathPrefix,
   searchParamKeys,
+  stripPathPrefix,
 } from '@hyeonqyu/typed-router-core';
 import { toRouteObjects } from '@hyeonqyu/typed-router-react';
 import assert from 'node:assert/strict';
@@ -720,4 +723,79 @@ test('searchParamKeys is a synchronous Standard Schema that never reports issues
   assert.equal(standard.vendor, 'typed-router');
   assert.deepEqual(standard.validate(value), { value });
   assert.ok(Object.isFrozen(searchParamKeys()));
+});
+
+// --- mounting a tree under a path prefix --------------------------------------------
+
+test('normalizePathPrefix puts a prefix in one canonical form', () => {
+  assert.equal(normalizePathPrefix('/'), '/');
+  assert.equal(normalizePathPrefix('/notes'), '/notes');
+  assert.equal(normalizePathPrefix('/notes/'), '/notes');
+  assert.equal(normalizePathPrefix('//workspace//42/notes'), '/workspace/42/notes');
+});
+
+test('normalizePathPrefix rejects what cannot name a place in the URL', () => {
+  assert.throws(() => normalizePathPrefix('notes'), /starting with "\/"/);
+  assert.throws(() => normalizePathPrefix('/notes?tab=1'), /without a query string or hash/);
+  assert.throws(() => normalizePathPrefix('/notes#top'), /without a query string or hash/);
+  assert.throws(() => normalizePathPrefix('/workspace/[id]/notes'), /contains the pattern "\[id\]"/);
+});
+
+test('joinPathPrefix moves a built href under the prefix and keeps its query and hash', () => {
+  assert.equal(joinPathPrefix('/notes', '/note/42'), '/notes/note/42');
+  assert.equal(joinPathPrefix('/notes', '/note/42?mode=edit#top'), '/notes/note/42?mode=edit#top');
+  assert.equal(joinPathPrefix('/notes/', '/note/42'), '/notes/note/42');
+});
+
+test('joinPathPrefix maps the tree root onto the prefix itself, without a trailing slash', () => {
+  assert.equal(joinPathPrefix('/notes', '/'), '/notes');
+  assert.equal(joinPathPrefix('/notes', '/?tag=work'), '/notes?tag=work');
+  assert.equal(joinPathPrefix('/notes', '/#top'), '/notes#top');
+});
+
+test('a root mount leaves every href exactly as buildHref wrote it', () => {
+  const href = routes.buildHref('/products', { searchParams: { page: 2 }, hash: 'top' });
+  assert.equal(joinPathPrefix('/', href), href);
+  assert.equal(joinPathPrefix('/', '/'), '/');
+});
+
+test('joinPathPrefix refuses anything that is not a path built from the tree', () => {
+  assert.throws(() => joinPathPrefix('/notes', 'https://example.com/a'), /expects an href built from a declared path/);
+  assert.throws(() => joinPathPrefix('/notes', '//cdn.example.com/a'), /expects an href built from a declared path/);
+  assert.throws(() => joinPathPrefix('/notes', 'note/42'), /expects an href built from a declared path/);
+});
+
+test('stripPathPrefix gives back the part of the URL under the prefix, query and hash kept', () => {
+  assert.equal(stripPathPrefix('/notes', '/notes/note/42'), '/note/42');
+  assert.equal(stripPathPrefix('/notes', '/notes/note/42?mode=edit#top'), '/note/42?mode=edit#top');
+  assert.equal(stripPathPrefix('/notes', '/notes'), '/');
+  assert.equal(stripPathPrefix('/notes', '/notes/'), '/');
+  assert.equal(stripPathPrefix('/notes', '/notes?tag=work'), '/?tag=work');
+  assert.equal(stripPathPrefix('/workspace/42/notes', '/workspace/42/notes/note/7'), '/note/7');
+});
+
+test('stripPathPrefix compares by segment, so a URL that merely starts with the same text is outside', () => {
+  assert.equal(stripPathPrefix('/notes', '/notesy'), null);
+  assert.equal(stripPathPrefix('/notes', '/notesy/note/1'), null);
+  assert.equal(stripPathPrefix('/notes', '/settings'), null);
+  assert.equal(stripPathPrefix('/notes', '/'), null);
+  assert.equal(stripPathPrefix('/workspace/42/notes', '/workspace/43/notes/note/7'), null);
+});
+
+test('stripPathPrefix compares decoded segments', () => {
+  assert.equal(stripPathPrefix('/my notes', '/my%20notes/note/1'), '/note/1');
+  assert.equal(stripPathPrefix('/my%20notes', '/my notes/note/1'), '/note/1');
+});
+
+test('stripPathPrefix with a root mount leaves the URL untouched', () => {
+  assert.equal(stripPathPrefix('/', '/note/42?mode=edit'), '/note/42?mode=edit');
+});
+
+test('stripping undoes joining, so a mounted tree matches its own hrefs', () => {
+  const href = routes.buildHref('/products/[id]/reviews', { params: { id: 'a b' }, searchParams: { star: 5 } });
+  const mounted = joinPathPrefix('/shop', href);
+
+  assert.equal(mounted, '/shop/products/a%20b/reviews?star=5');
+  assert.equal(routes.match(stripPathPrefix('/shop', mounted) ?? '')?.path, '/products/[id]/reviews');
+  assert.deepEqual(routes.match(stripPathPrefix('/shop', mounted) ?? '')?.params, { id: 'a b' });
 });

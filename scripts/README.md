@@ -15,7 +15,7 @@ yarn bump <new-version>
 yarn bump 2.1.0
 ```
 
-This command writes the new version to the root `package.json` and to all three package manifests (`core`, `next`, `react`).
+This command writes the new version to the root `package.json` and to all four package manifests (`core`, `next`, `react`, `expo`).
 
 ### 2. Publish Packages
 
@@ -33,8 +33,8 @@ This command automatically performs the following tasks:
 
 Two things this does **not** do. It publishes whatever version the manifests already carry, so run
 `yarn bump` first. And step 2 is a safety net rather than the normal path: the published packages
-declare their `@hyeonqyu/typed-router-core` range explicitly (`packages/next` and `packages/react`
-both depend on `^X.Y.0`), so raising the minor means raising that range by hand — only
+declare their `@hyeonqyu/typed-router-core` range explicitly (`packages/next`, `packages/react`
+and `packages/expo` all depend on `^X.Y.0`), so raising the minor means raising that range by hand — only
 `examples/*`, which are never published, use `workspace:*`.
 
 ## Complete Publishing Process Example
@@ -43,7 +43,7 @@ both depend on `^X.Y.0`), so raising the minor means raising that range by hand 
 # 1. Update version
 yarn bump 2.1.0
 
-# 2. Review changes — including the core range in packages/next and packages/react
+# 2. Review changes — including the core range in packages/next, packages/react and packages/expo
 git diff
 
 # 3. Publish (checks auth + builds + publishes + restores)

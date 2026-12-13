@@ -16,11 +16,16 @@ export default defineConfig({
       { find: 'next/navigation', replacement: source('./tests/stubs/next-navigation.ts') },
       { find: 'next/link', replacement: source('./tests/stubs/next-link.tsx') },
       { find: 'next/router', replacement: source('./tests/stubs/next-router.ts') },
+      // `expo-router` needs a React Native runtime and a navigation container; the stub
+      // stands in for the three things the adapter takes from it.
+      { find: /^expo-router$/, replacement: source('./tests/stubs/expo-router.tsx') },
 
       { find: '@hyeonqyu/typed-router-next/check', replacement: source('./packages/next/src/check.ts') },
       { find: '@hyeonqyu/typed-router-next/pages', replacement: source('./packages/next/src/pages/index.ts') },
       { find: '@hyeonqyu/typed-router-next', replacement: source('./packages/next/src/index.ts') },
       { find: '@hyeonqyu/typed-router-react', replacement: source('./packages/react/src/index.ts') },
+      { find: '@hyeonqyu/typed-router-expo/check', replacement: source('./packages/expo/src/check.ts') },
+      { find: '@hyeonqyu/typed-router-expo', replacement: source('./packages/expo/src/index.ts') },
       { find: '@hyeonqyu/typed-router-core', replacement: source('./packages/core/src/index.ts') },
     ],
   },
@@ -32,7 +37,7 @@ export default defineConfig({
   test: {
     // `tests/*.test-d.ts` are compile-only assertions owned by `tsc -p tests/tsconfig.json`
     // and are deliberately not picked up here. Everything else that runs at runtime is:
-    // `.mjs` for the framework-free suite, `.tsx` for the two adapters' rendering tests.
+    // `.mjs` for the framework-free suite, `.tsx` for the adapters' rendering tests.
     include: ['tests/**/*.test.{ts,tsx,mjs}'],
     // Node by default; the rendering suites opt in per file with a
     // `@vitest-environment jsdom` docblock, so the framework-free tests stay fast.

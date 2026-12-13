@@ -1,15 +1,19 @@
 import { attachMetadata as attachCoreMetadata, defineRoutes as defineCoreRoutes } from '@hyeonqyu/typed-router-core';
 import { bindRoutes as bindNextRoutes, defineRoutes as defineNextRoutes, type ResolveHrefRoute } from '@hyeonqyu/typed-router-next';
 import { bindRoutes as bindPagesRoutes, defineRoutes as definePagesRoutes } from '@hyeonqyu/typed-router-next/pages';
+import { bindRoutes as bindExpoRoutes, defineRoutes as defineExpoRoutes } from '@hyeonqyu/typed-router-expo';
 import { defineRoutes as defineReactRoutes } from '@hyeonqyu/typed-router-react';
 import { useCallback } from 'react';
 import { z } from 'zod';
 
 /**
- * Proves the two adapters expose the same surface: the *same* tree declaration and
- * the *same* component body compile against both. If either adapter drifts — a hook
+ * Proves the adapters expose the same surface: the *same* tree declaration and the
+ * *same* component body compile against every one of them. If an adapter drifts — a hook
  * renamed, `TypedLink` going back to `to`, params merged into search params — this
  * file stops compiling.
+ *
+ * Expo Router has no forward history and no refresh, so those two live in a body of
+ * their own that only the web adapters share.
  */
 
 const tree = {
@@ -23,7 +27,7 @@ const tree = {
           page: z.number().default(1),
         }),
       },
-      // A declared segment: both adapters must read it back as a number, not text.
+      // A declared segment: every adapter must read it back as a number, not text.
       '[id]': { _metadata: { title: 'Detail', paramSchema: z.number() } },
     },
   },
@@ -33,9 +37,10 @@ const tree = {
 const nextRoutes = defineNextRoutes(tree);
 const pagesRoutes = definePagesRoutes(tree);
 const reactRoutes = defineReactRoutes(tree);
+const expoRoutes = defineExpoRoutes(tree);
 
 /** One component body, written once, type-checked against each adapter in turn. */
-const useSharedBody = (routes: typeof nextRoutes | typeof pagesRoutes | typeof reactRoutes) => {
+const useSharedBody = (routes: typeof nextRoutes | typeof pagesRoutes | typeof reactRoutes | typeof expoRoutes) => {
   const router = routes.useTypedRouter();
   const pathname = routes.useTypedPathname();
   const node = routes.useCurrentRouteNode();
@@ -49,16 +54,21 @@ const useSharedBody = (routes: typeof nextRoutes | typeof pagesRoutes | typeof r
   router.replace('/search', { searchParams: { q: 'hi' } });
   router.prefetch('/products', { searchParams: { page: 2 } });
   router.back();
-  router.forward();
-  router.refresh();
 
-  // Enumeration keeps metadata typed identically on both adapters.
+  // Enumeration keeps metadata typed identically on every adapter.
   const titles: string[] = routes.collected.map((route) => route.metadata.title);
 
-  // `paramSchema` is honoured identically on both adapters — this line stops compiling if either drifts.
+  // `paramSchema` is honoured identically on every adapter — this line stops compiling if any drifts.
   const id: number = params.id;
 
   return { pathname, node, current, titles, id, looseId: looseParams.id, page: query.page, sort: query.sort, url: current.url };
+};
+
+/** Browser history goes both ways and a page can be re-requested; a native stack has neither. */
+const useWebHistoryBody = (routes: typeof nextRoutes | typeof pagesRoutes | typeof reactRoutes) => {
+  const router = routes.useTypedRouter();
+  router.forward();
+  router.refresh();
 };
 
 const NextNav = () => {
@@ -106,7 +116,22 @@ const ReactNav = () => {
   );
 };
 
-/* Negative cases must fail identically on both adapters. */
+const ExpoNav = () => {
+  const { TypedLink } = expoRoutes;
+  return (
+    <>
+      <TypedLink href="/home">Home</TypedLink>
+      <TypedLink href="/products/[id]" params={{ id: 1 }}>
+        Detail
+      </TypedLink>
+      <TypedLink href="/search" searchParams={{ q: 'shoes' }} hash="top">
+        Search
+      </TypedLink>
+    </>
+  );
+};
+
+/* Negative cases must fail identically on every adapter. */
 
 const NextInvalid = () => {
   const router = nextRoutes.useTypedRouter();
@@ -213,12 +238,43 @@ const ReactInvalid = () => {
   return <reactRoutes.TypedLink to="/home">x</reactRoutes.TypedLink>;
 };
 
+const ExpoInvalid = () => {
+  const router = expoRoutes.useTypedRouter();
+  // @ts-expect-error — `[id]` declares `z.number()`, so a string is not a valid link
+  router.push('/products/[id]', { params: { id: 'abc' } });
+  // @ts-expect-error — dynamic route needs params
+  router.push('/products/[id]');
+  // @ts-expect-error — `/home` declares no schema
+  router.push('/home', { searchParams: { q: 'x' } });
+  // @ts-expect-error — `q` is required
+  router.push('/search', { searchParams: {} });
+  // @ts-expect-error — `forward` belongs to browser history, which a native stack does not have
+  router.forward();
+  // @ts-expect-error — `to` is not the prop name here either
+  return <expoRoutes.TypedLink to="/home">x</expoRoutes.TypedLink>;
+};
+
+/** Binding a core tree to Expo Router is indistinguishable from declaring it there. */
+const boundExpo = bindExpoRoutes(coreRoutes);
+const useBoundExpoBody = () => {
+  const id: number = boundExpo.useTypedParams('/products/[id]').id;
+  const page: number = boundExpo.useTypedSearchParams('/products').page;
+  const same: typeof expoRoutes.$types.pathname = boundExpo.useTypedPathname() ?? '/home';
+
+  // @ts-expect-error — the bound tree is still checked: `q` is required
+  boundExpo.useTypedRouter().push('/search');
+
+  return { id, page, same };
+};
+
 /** Only the React adapter generates router config; the output is plain data. */
 const routeObjects = reactRoutes.toRouteObjects();
 const composed = [{ path: '/', children: routeObjects }, ...routeObjects];
 
 export {
   composed,
+  ExpoInvalid,
+  ExpoNav,
   icon,
   localized,
   NextInvalid,
@@ -232,5 +288,7 @@ export {
   samePages,
   shallowOnPagesOnly,
   useBoundBody,
+  useBoundExpoBody,
   useSharedBody,
+  useWebHistoryBody,
 };
