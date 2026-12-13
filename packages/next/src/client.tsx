@@ -1,9 +1,10 @@
 'use client';
 
 import type { ParsePathParamsOptions, ParseSearchParamsOptions, RouteMetadata, RouteTree } from '@hyeonqyu/typed-router-core';
-import { assertRouteMatches, type BuildHrefArgs } from '@hyeonqyu/typed-router-core';
+import { assertRouteMatches, stripPathPrefix, type BuildHrefArgs } from '@hyeonqyu/typed-router-core';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
+import { useTreePrefix } from './mount';
 import type { NavigateOptions } from './navigation.types';
 import { isAbsoluteUrl, toHref, type UseRawResolveHref } from './resolveHref';
 
@@ -25,9 +26,12 @@ export type RawCurrentRoute = {
 
 export const useCurrentRouteImpl = (routes: RouteTree<unknown>): RawCurrentRoute => {
   const url = usePathname() ?? '';
+  const prefix = useTreePrefix(routes);
 
   return useMemo(() => {
-    const matched = routes.match(url);
+    // A URL outside the mount prefix is none of this tree's routes.
+    const own = stripPathPrefix(prefix, url);
+    const matched = own === null ? null : routes.match(own);
 
     return {
       pathname: matched?.path ?? null,
@@ -36,7 +40,7 @@ export const useCurrentRouteImpl = (routes: RouteTree<unknown>): RawCurrentRoute
       metadata: (matched?.metadata as RouteMetadata | undefined) ?? null,
       params: matched?.params ?? {},
     };
-  }, [routes, url]);
+  }, [routes, url, prefix]);
 };
 
 export const useTypedSearchParamsImpl = (routes: RouteTree<unknown>, pathname: string, options?: ParseSearchParamsOptions): unknown => {
@@ -91,9 +95,10 @@ export type RawTypedRouter = {
 export const useTypedRouterImpl = (routes: RouteTree<unknown>, useResolveHref: UseRawResolveHref): RawTypedRouter => {
   const router = useRouter();
   const resolve = useResolveHref();
+  const prefix = useTreePrefix(routes);
 
   return useMemo(() => {
-    const hrefOf = (pathname: string, args?: RawNavigateArgs) => toHref(routes, resolve, pathname, args);
+    const hrefOf = (pathname: string, args?: RawNavigateArgs) => toHref(routes, resolve, pathname, args, prefix);
 
     // An absolute URL needs nothing special on `push`: the App Router hard-navigates to it.
     return {
@@ -107,5 +112,5 @@ export const useTypedRouterImpl = (routes: RouteTree<unknown>, useResolveHref: U
       forward: () => router.forward(),
       refresh: () => router.refresh(),
     };
-  }, [router, routes, resolve]);
+  }, [router, routes, resolve, prefix]);
 };

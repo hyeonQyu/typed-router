@@ -1,4 +1,12 @@
-export { attachMetadata, defineRoutes, type CurrentRoute, type TypedRouter, type TypedRoutes } from './defineRoutes';
+export {
+  attachMetadata,
+  bindRoutes,
+  defineRoutes,
+  type CurrentRoute,
+  type MountProps,
+  type TypedRouter,
+  type TypedRoutes,
+} from './defineRoutes';
 export type { NavigateArgs, NavigateArgsTuple, NavigateOptions } from './navigation.types';
 export { toReactRouterSegment, toRouteObjects } from './toRouteObjects';
 export type { TypedLinkProps } from './TypedLink';

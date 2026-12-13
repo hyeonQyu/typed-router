@@ -144,6 +144,47 @@ A dynamic segment reads back as a `string` unless it says otherwise. Give the se
 
 No Suspense boundary or client/server split to worry about here — `useTypedSearchParams` reads from React Router's `useLocation()` directly. See the project overview for the `onError` modes both hooks accept when a hand-edited URL fails validation. `useCurrentRouteNode()` and `useTypedPathname()` are also available if you only need the tree node or the declared pattern.
 
+## 6. A shared feature under a prefix — `bindRoutes` and `Mount`
+
+A feature package can declare its tree with `@hyeonqyu/typed-router-core`, from its own root, and never name a prefix. `bindRoutes` gives that tree the hooks, `TypedLink`, `toRouteObjects` and `Mount` without declaring it again:
+
+```tsx
+import { attachMetadata, bindRoutes } from '@hyeonqyu/typed-router-react';
+import { notesTree } from '@acme/notes'; // declared with core: '' and note/[id]
+import { NoteScreen, NotesListScreen } from './screens';
+
+export const notesRoutes = bindRoutes(notesTree);
+
+// The screens, attached for React Router — relative paths a host nests under its prefix.
+export const notesRouteObjects = attachMetadata(notesTree)({
+  '/': { element: <NotesListScreen /> },
+  '/note/[id]': { element: <NoteScreen /> },
+}).toRouteObjects();
+```
+
+The app that hosts it decides where it lives. It nests the feature's route objects under the prefix, and wraps the part of the app that renders them — and links into them — in the tree's `Mount`:
+
+```tsx
+createBrowserRouter([
+  {
+    element: (
+      <notesRoutes.Mount prefix="/notes">
+        <Shell />
+      </notesRoutes.Mount>
+    ),
+    children: [...routes.toRouteObjects(), { path: 'notes', children: notesRouteObjects }],
+  },
+]);
+```
+
+Inside the `Mount`:
+
+- `push`, `replace` and `TypedLink` gain the prefix: `push('/note/[id]', { params: { id: 7 } })` goes to `/notes/note/7`.
+- The URL loses it before matching: on `/notes/note/7`, `useTypedParams('/note/[id]')` returns `{ id: 7 }`, and `useCurrentRoute()`, `useTypedPathname()` and `useCurrentRouteNode()` see `/note/[id]`. `useCurrentRoute().url` stays the live `/notes/note/7`.
+- Only this tree moves. The host's own routes, rendered in the same place, are untouched.
+
+With no `Mount` above it, the tree lives at `/` and behaves exactly as if `Mount` did not exist — the feature's own app passes the same route objects to `createBrowserRouter` at the top level. The prefix is a live pathname, not a pattern, and the nearest `Mount` wins. Binding the same tree twice shares one `Mount`; `attachMetadata`'s result is a tree of its own, so hooks read from it are moved by its own `Mount`. `routes.buildHref` is a plain function and never adds the prefix.
+
 ## Framework mode
 
 This guide covers React Router's **library mode**, where your app owns the router configuration. In **framework mode** (`@react-router/dev`, an `app/routes.ts` config), `toRouteObjects()` is not usable: it emits `element` / `Component`, React elements resolved at runtime, while framework mode's `RouteConfigEntry` wants `file`, a module path it resolves at build time so it can code-split each route and generate its types.

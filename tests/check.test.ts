@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { routes as exampleRoutes } from '../examples/next-example/src/routes';
+import { notesTree } from '../examples/web-notes-feature/src/tree';
 
 const roots: string[] = [];
 
@@ -216,12 +217,19 @@ test('a missing app directory is a thrown error, not an empty report', () => {
 
 // --- the real example app --------------------------------------------------------
 
-test('the example app tree matches its own src/app', () => {
-  expect(findRouteDrift(exampleRoutes, 'examples/next-example/src/app')).toEqual({
+test('the example app tree matches its own src/app, leaving out the feature it mounts at /notes', () => {
+  expect(findRouteDrift(exampleRoutes, 'examples/next-example/src/app', { ignore: ['/notes/*'] })).toEqual({
     missingFromAppDir: [],
     missingFromTree: [],
     inSync: true,
   });
+});
+
+test('a mounted feature tree is checked against the directory it is mounted at, in every app that mounts it', () => {
+  const inSync = { missingFromAppDir: [], missingFromTree: [], inSync: true };
+
+  expect(findRouteDrift(notesTree, 'examples/next-example/src/app/notes')).toEqual(inSync);
+  expect(findRouteDrift(notesTree, 'examples/next-notes-example/src/app')).toEqual(inSync);
 });
 
 // --- the entry-point boundary ----------------------------------------------------

@@ -1,6 +1,7 @@
 import {
   createRouteTree,
   mergeRouteMetadata,
+  normalizePathPrefix,
   type AttachedTree,
   type MetadataPatch,
   type MetadataPatchWithMeta,
@@ -17,8 +18,10 @@ import {
   type SearchParamsOutput,
   type UseCurrentRouteNode,
 } from '@hyeonqyu/typed-router-core';
-import type { ReactElement, Ref } from 'react';
+import type { ReactElement, ReactNode, Ref } from 'react';
 import { useCurrentRouteImpl, useCurrentRouteNodeImpl, useTypedParamsImpl, useTypedRouterImpl, useTypedSearchParamsImpl } from './client';
+import { MountProvider } from './mount';
+import { mountKeyOf } from './mountKey';
 import type { NavigateArgsTuple } from './navigation.types';
 import { toResolverHook, type BindRoutesOptions } from './resolveHref';
 import { createTypedLink, type TypedLinkProps } from './TypedLink';
@@ -26,7 +29,7 @@ import { createTypedLink, type TypedLinkProps } from './TypedLink';
 export type CurrentRoute<TTree> = {
   /** The declared route pattern, e.g. `/products/[id]` — `null` when nothing matches. */
   pathname: RoutePaths<TTree> | null;
-  /** The live URL pathname, e.g. `/products/123`. */
+  /** The live URL pathname, mount prefix included, e.g. `/products/123`. */
   url: string;
   node: RouteMatch['node'] | null;
   metadata: RouteMetadata | null;
@@ -42,7 +45,31 @@ export type TypedRouter<TTree> = {
   refresh: () => void;
 };
 
+export type MountProps = {
+  /**
+   * Where the tree lives in the URL: `/notes`, `/workspace/42/notes`. A live pathname, not
+   * a pattern — build one with a dynamic segment through the host's own `buildHref`.
+   */
+  prefix: string;
+  children?: ReactNode;
+};
+
 export type TypedRoutes<TTree> = RouteTree<TTree> & {
+  /**
+   * Places this tree under a path prefix for everything rendered inside it: hrefs gain
+   * the prefix, and the current URL loses it before it is read against the tree.
+   * Without a `Mount` above it, the tree lives at `/` and behaves as if there were none.
+   *
+   * ```tsx
+   * // the host's app/layout.tsx (a server component is fine), or pages/_app.tsx with `/pages`
+   * <notesRoutes.Mount prefix="/notes">{children}</notesRoutes.Mount>
+   * ```
+   *
+   * It only moves this tree — the host's own routes, rendered in the same place, are
+   * untouched. A tree is recognized by its set of pathnames, so two trees that declare
+   * exactly the same ones share a `Mount`.
+   */
+  Mount: (props: MountProps) => ReactElement;
   TypedLink: <TPath extends RoutePaths<TTree>>(props: TypedLinkProps<TTree, TPath> & { ref?: Ref<HTMLAnchorElement> }) => ReactElement;
   useCurrentRoute: () => CurrentRoute<TTree>;
   useCurrentRouteNode: UseCurrentRouteNode<TTree>;
@@ -59,11 +86,19 @@ export type TypedRoutes<TTree> = RouteTree<TTree> & {
 const bind = <TTree,>(source: RouteTree<TTree>, options?: BindRoutesOptions<TTree>): TypedRoutes<TTree> => {
   const untyped = source as RouteTree<unknown>;
   const useResolveHref = toResolverHook(options);
+  const mountKey = mountKeyOf(untyped);
 
   // The hooks below live behind a `'use client'` boundary. They are only *referenced*
   // here, never called, so this module stays importable from server components.
   return {
     ...source,
+
+    // Calls no hook, so a server component can render it; the context lives in `MountProvider`.
+    Mount: ({ prefix, children }) => (
+      <MountProvider mountKey={mountKey} prefix={normalizePathPrefix(prefix)}>
+        {children}
+      </MountProvider>
+    ),
 
     TypedLink: createTypedLink<TTree>(untyped, useResolveHref),
 
@@ -97,7 +132,7 @@ const bind = <TTree,>(source: RouteTree<TTree>, options?: BindRoutesOptions<TTre
 
 /**
  * Gives a route tree built elsewhere — core's `defineRoutes`, core's `attachMetadata`, a
- * shared package — the hooks and `TypedLink`, without declaring it again.
+ * shared package — the hooks, `TypedLink` and `Mount`, without declaring it again.
  *
  * ```ts
  * import { bindRoutes } from '@hyeonqyu/typed-router-next';
@@ -161,7 +196,8 @@ export const defineRoutes = Object.assign(<const TTree extends RouteTreeInput>(t
  *
  * Keys are the source's pathnames. Each entry is merged over the source's `_metadata`;
  * routes left out keep theirs, and `paramSchema` / `searchParamsSchema` stay the
- * source's. The source is not mutated.
+ * source's. The source is not mutated. The result declares the source's pathnames, so it
+ * shares the source's `Mount`.
  */
 export const attachMetadata = <TTree,>(source: { routes: TTree }) =>
   Object.assign(

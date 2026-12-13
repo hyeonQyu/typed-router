@@ -211,6 +211,44 @@ export const routes = bindRoutes(linked, {
 - 옵션을 넘기면 `TypedLink`도 이 훅을 실행하므로 클라이언트 컴포넌트에서 렌더해야 합니다. 옵션을 넘기지 않으면 아무것도 달라지지 않습니다.
 - `/pages`의 `bindRoutes`도 같은 옵션을 받습니다. 경로 동기화 검사에는 이 라우트가 여전히 잡히므로 `ignore`에 넣으세요.
 
+### 공유 피처를 prefix 아래에 붙이기 — `Mount`
+
+피처 패키지는 자기 루트를 기준으로 트리를 선언하고(`/`, `/note/[id]`) prefix를 직접 적지 않습니다. 어디에 둘지는 그 피처를 담는 앱이 정합니다. 레이아웃을 트리의 `Mount`로 감싸면 됩니다:
+
+```tsx
+// app/layout.tsx — 서버 컴포넌트
+import { notesRoutes } from '@acme/notes'; // core로 선언한 트리를 bindRoutes한 것
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <notesRoutes.Mount prefix="/notes">
+          <notesRoutes.TypedLink href="/note/[id]" params={{ id: 2 }}>
+            Note 2
+          </notesRoutes.TypedLink>{' '}
+          {/* → /notes/note/2 */}
+          {children}
+        </notesRoutes.Mount>
+      </body>
+    </html>
+  );
+}
+```
+
+피처 페이지는 `app/notes/` 아래에 둡니다(`app/notes/note/[id]/page.tsx`가 피처의 노트 화면을 렌더). `Mount` 안에서는:
+
+- `push`, `replace`, `prefetch`, `TypedLink`에 prefix가 붙습니다: `push('/note/[id]', { params: { id: 7 } })`는 `/notes/note/7`로 갑니다.
+- 매칭 전에 URL에서 prefix를 뗍니다: `/notes/note/7`에서 `useTypedParams('/note/[id]')`는 `{ id: 7 }`을 돌려주고, `useCurrentRoute()`, `useTypedPathname()`, `useCurrentRouteNode()`는 `/note/[id]`를 봅니다. `useCurrentRoute().url`은 실제 경로인 `/notes/note/7` 그대로입니다.
+- 이 트리만 옮겨집니다. 같은 자리에 렌더되는 호스트 자신의 라우트는 그대로입니다.
+- `useResolveHref`가 돌려준 URL은 라우트 경로가 아니므로 prefix가 붙지 않습니다.
+
+위에 `Mount`가 없으면 트리는 `/`에 있고, `Mount`가 없던 때와 완전히 똑같이 동작합니다 — 피처의 단독 앱은 아무것도 할 필요가 없습니다. `Mount`와 `TypedLink`는 둘 다 서버 컴포넌트에서 렌더할 수 있습니다. prefix는 이들이 내부에서 렌더하는 클라이언트 컴포넌트에서 붙습니다. prefix는 패턴이 아니라 실제 경로입니다 — 동적 세그먼트가 들어가면 호스트 트리의 `buildHref`로 만드세요. 가장 가까운 `Mount`가 이깁니다. 트리는 경로 집합으로 구별되므로, 경로가 완전히 같은 두 트리는 `Mount` 하나를 공유합니다. `routes.buildHref`는 평범한 함수라서 prefix를 붙이지 않습니다.
+
+Pages Router에서도 `/pages`의 `Mount`가 똑같이 동작하며, `router.pathname`에서 prefix를 뗀 뒤 페이지를 찾습니다. prefix 안의 호스트 동적 세그먼트(`pages/workspace/[ws]/notes/…`)는 `router.query` 값으로 비교합니다.
+
+마운트된 트리를 페이지와 비교하려면 그 트리가 붙은 디렉터리를 넘기고 — `findRouteDrift(notesRoutes, 'src/app/notes')` 또는 `findPagesDirDrift(notesRoutes, 'src/pages/notes')` — 호스트 쪽 검사에서는 `ignore: ['/notes/*']`로 빼세요.
+
 ## 9. Pages Router
 
 `@hyeonqyu/typed-router-next/pages`는 같은 API를 `next/router` 위에 구현한 엔트리입니다. `defineRoutes`, `attachMetadata`, `bindRoutes`, 인자까지 같은 훅들, `TypedLink`, 같은 재수출을 제공하니 전부 여기서 import하세요. 이 엔트리는 패키지 루트를 로드하지 않기 때문에 Pages Router 번들에 `next/navigation`이 들어오지 않습니다.

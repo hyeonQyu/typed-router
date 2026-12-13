@@ -1,0 +1,25 @@
+{
+  "name": "next-notes-example",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The notes feature as its own Next.js app: the same tree and screens next-example mounts under /notes, mounted at /",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hyeonqyu/typed-router-next": "workspace:*",
+    "next": "^15.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "web-notes-feature": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^5.9.3"
+  }
+}

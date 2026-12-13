@@ -734,8 +734,8 @@ function Actions() {
 ```
 
 `push` / `replace` / `prefetch` take exactly the `params` and `searchParams` the tree declares for
-that pathname, plus Next's `scroll` option (ignored by `prefetch`). The `TypedRouter` type is not
-re-exported — name it as `ReturnType<typeof routes.useTypedRouter>` if you must.
+that pathname, plus Next's `scroll` option (ignored by `prefetch`). Its type is `TypedRouter<TTree>`, exported
+from both entries.
 
 `TypedLink` wraps `next/link`. `href`, `params`, `searchParams` and `hash` are flat sibling props;
 every other `next/link` prop (`className`, `prefetch`, `scroll`, …) is forwarded untouched. It is
@@ -903,6 +903,29 @@ The drift check's counterpart is `assertRoutesMatchPagesDir(routes, 'src/pages')
 `PagesDirDriftError`. It reads `pages/` as Next does: every page file is a route, `index` serves its
 folder, `_app`, `_document`, `_error`, `404`, `500` and `api/` at the root are skipped, and
 `(group)`, `@slot` and `_folder` are literal segments — they are App Router conventions.
+
+### 8.9 Mount a shared tree under a prefix — `Mount`
+
+A feature package declares its tree from its own root with core's `defineRoutes` and binds it with
+`bindRoutes`; it never names a prefix. The host app places it with the tree's `Mount`, which a
+server-component `layout.tsx` can render:
+
+```tsx
+// app/layout.tsx — the feature's pages go under app/notes/
+<notesRoutes.Mount prefix="/notes">{children}</notesRoutes.Mount>
+```
+
+Inside it `push` / `replace` / `prefetch` and `TypedLink` gain the prefix (`/note/[id]` → `/notes/note/7`),
+and `useCurrentRoute`, `useTypedPathname`, `useCurrentRouteNode`, `useTypedParams` and
+`useTypedSearchParams` strip it before matching; `useCurrentRoute().url` stays the live URL.
+`TypedLink` still renders from server components: the prefix is applied in a client component it
+renders through, so its props constraints are `next/link`'s. A URL returned by `useResolveHref` is
+not a route path and is never prefixed. Because the tree has to be identified across the
+server/client boundary, a tree is recognized by its set of pathnames: two trees declaring exactly
+the same ones share a `Mount`. `-next/pages` has the same `Mount`; it strips the prefix from
+`router.pathname`, comparing a host dynamic segment (`pages/workspace/[ws]/notes/…`) by its
+`router.query` value. Check a mounted tree against `src/app/notes` and leave `ignore: ['/notes/*']` in
+the host's own check. Everything else is as on Expo (§10.3).
 
 ---
 
@@ -1106,6 +1129,26 @@ type checking without the duplication.
 A complete, runnable version is `examples/react-router-framework-example`, pinned by
 `tests/framework-mode.test.ts`.
 
+### 9.5 A shared tree under a prefix — `bindRoutes` and `Mount`
+
+`bindRoutes(tree)` gives a tree declared with core the hooks, `TypedLink`, `toRouteObjects()` and
+`Mount`. The host nests the feature's route objects under the prefix and wraps everything that
+renders them, or links into them, in `Mount`:
+
+```tsx
+createBrowserRouter([
+  {
+    element: <notesRoutes.Mount prefix="/notes"><Shell /></notesRoutes.Mount>,
+    children: [...routes.toRouteObjects(), { path: 'notes', children: notesRoutes.toRouteObjects() }],
+  },
+]);
+```
+
+`push` / `replace` and `TypedLink` gain the prefix and the hooks strip it, as on the other adapters.
+The context is keyed by the frozen tree object, as on Expo: two bindings of one tree share a
+`Mount`, and an `attachMetadata` result is a tree of its own. The feature's own app passes the same
+route objects to `createBrowserRouter` at the top level, with no `Mount`.
+
 ---
 
 ## 10. Expo Router
@@ -1182,7 +1225,7 @@ Inside it, outgoing hrefs gain the prefix (`push('/note/[id]', { params: { id: 7
 `useTypedParams('/note/[id]')` returns `{ id: 7 }` and `useCurrentRoute().url` stays `/notes/note/7`.
 Only that tree moves; the host's own routes rendered in the same place are untouched. With no `Mount`,
 the tree lives at `/` and behaves exactly as before — `Mount` is optional, and the only component any
-adapter adds. Expo Router keeps one value per param name, so a host dynamic segment inside the prefix
+adapter adds; the Next.js and React Router adapters have it too (§8.9, §9.5). Expo Router keeps one value per param name, so a host dynamic segment inside the prefix
 must not share a name with any of the tree's segments (`workspace/[ws]` above `note/[id]`, never
 `[id]` above `[id]`); a clash throws an error that says so. The prefix is a live pathname (a pattern such as `/workspace/[ws]` throws), the nearest
 `Mount` wins, and two bindings of the same tree share one. `routes.buildHref` is a plain function and
@@ -1341,7 +1384,8 @@ On the returned `routes` object, in **every** package:
 The pathname `useTypedParams` takes, and the one `useCurrentRouteNode` optionally takes, are checked
 against the route the live URL matched; a mismatch throws `RouteMismatchError` (§8.4). `-next/pages`
 has the same members backed by `next/router` (§8.8). `-expo`'s router has `navigate`, `dismissTo`,
-`canGoBack` and `buildHref` in place of `forward` / `refresh`, and it adds `Mount` (§10.3). `-react` adds
+`canGoBack` and `buildHref` in place of `forward` / `refresh`. Every adapter adds `Mount` (§8.9, §9.5,
+§10.3). `-react` adds
 `toRouteObjects()` and `<TypedRoutes />`, and its `prefetch` is a no-op while `refresh` is
 `navigate(0)`.
 
@@ -1351,7 +1395,7 @@ has the same members backed by `next/router` (§8.8). `-expo`'s router has `navi
 `PathParamsParseError`, `RouteMismatchError`, `assertRouteMatches`, `isSameOrAncestorRoute`.
 **Core only**
 (not re-exported by the adapters) — `createRouteTree`, `mergeRouteMetadata`, `collectRawSearchParams`,
-`parseSegment`, `splitPath`, `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix`. **Each package its own** — `defineRoutes`, `attachMetadata`; `bindRoutes` on `-next`, `-next/pages` and `-expo`. **`-next/pages` only** — `RouteNotReadyError`, `RouterReady`, `useRouterReady`. **React only** — `toRouteObjects`, `toReactRouterSegment`.
+`parseSegment`, `splitPath`, `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix`. **Each package its own** — `defineRoutes`, `attachMetadata`; `bindRoutes` on `-next`, `-next/pages`, `-react` and `-expo`. **`-next/pages` only** — `RouteNotReadyError`, `RouterReady`, `useRouterReady`. **React only** — `toRouteObjects`, `toReactRouterSegment`.
 
 **Exported types:** `Pathname`, `SearchParams`, `Params`, `RouteNodeOf`, `RouteMetadataOf`,
 `CollectedRouteOf`, `RouteArgs`, `RouteChildren`, `AttachedTree`, `MetadataPatch`, `MetadataPatchWithMeta`, `PathParams`, `PathParamsOutput`, `RouteMatch`, `RoutePaths`,
@@ -1359,7 +1403,7 @@ has the same members backed by `next/router` (§8.8). `-expo`'s router has `navi
 `UseCurrentRouteNode`, `AnySchema`, `SearchParamKeysSchema`, `SearchParamsErrorMode`,
 `PathParamsErrorMode`, `RawPathParams`, `PathParamSchemas`,
 `CurrentRoute<TTree>`, `TypedRoutes<TTree>`, `TypedLinkProps`, `NavigateArgs`, `NavigateArgsTuple`,
-`NavigateOptions` — and on `-expo` also `TypedRouter` and `MountProps`.
+`NavigateOptions`, `TypedRouter` and `MountProps` — on every adapter, each with its own router's `TypedRouter`.
 
 **`@hyeonqyu/typed-router-next/check`** — a separate, Node-only entry point (it reads the
 filesystem, so it never belongs in application code): `assertRoutesMatchAppDir(routes, appDir,
@@ -1372,14 +1416,14 @@ entry, and there is no React Router equivalent — `toRouteObjects()` makes one 
 
 The adapters re-export only a **subset** of core: `RawSearchParams`, `ParseSearchParamsOptions`,
 `ParsePathParamsOptions`, `BuildHrefArgs`, `CollectedRoute`, `GetRouteNode`, `GetCollectedRoute`, `RouteArgsTuple`,
-`SearchParamsInput` / `SearchParamsOutput`, `RouteTreeInput` and `-next`'s `TypedRouter` (`-expo` does export its own) are **not**
-among them — import those from core, or use `ReturnType<typeof routes.useTypedRouter>`.
+`SearchParamsInput` / `SearchParamsOutput` and `RouteTreeInput` are **not**
+among them — import those from core.
 
 ---
 
 ## 15. Runnable examples
 
-Seven apps and packages in the repository. `next-example` and `react-example` declare the *same* tree, and their `Nav.tsx` and
+Ten apps and packages in the repository. `next-example` and `react-example` declare the *same* tree, and their `Nav.tsx` and
 `RouteInspector.tsx` are identical line for line apart from the Next copies' `'use client'`
 directive and their header comments — proof that the API is identical across adapters. Every page
 prints what the library resolved for the live URL with the runtime `typeof` beside it, so the type
@@ -1400,5 +1444,10 @@ claims are visible rather than asserted. Run `yarn workspace next-example dev` (
   and bound once; `expo-standalone-example` mounts its screens at `/` and `expo-host-example` under
   `/notes` with `<notesRoutes.Mount prefix="/notes">`, neither changing the feature
   (`yarn workspace expo-host-example web`)
+- `examples/web-notes-feature/src/tree.ts` — a web feature package's tree, declared with core and
+  bound to both Next.js (`./next`) and React Router (`./react`). `next-example` mounts it under
+  `/notes` from its server `layout.tsx` and `next-notes-example` serves it at `/` (:3002);
+  `react-example` nests its route objects under `notes` and `react-notes-example` uses them at the
+  top level (:5175) — none of them changing the feature
 - `examples/react-router-framework-example/app/routes.ts` — framework mode: the tree turned into
   `RouteConfigEntry[]`, and the answer to what `toRouteObjects()` can and cannot do there (§9.4)

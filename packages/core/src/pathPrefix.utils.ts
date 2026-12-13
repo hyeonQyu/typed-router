@@ -42,7 +42,7 @@ export const normalizePathPrefix = (prefix: string): string => {
   if (pattern !== undefined) {
     throw new Error(
       `typed-router: mount prefix "${prefix}" contains the pattern "${pattern}". ` +
-        'A prefix is where the tree lives in the live URL — fill the segment in, e.g. with the host routes\' buildHref.',
+        "A prefix is where the tree lives in the live URL — fill the segment in, e.g. with the host routes' buildHref.",
     );
   }
 
@@ -59,15 +59,18 @@ export const normalizePathPrefix = (prefix: string): string => {
  * ```
  *
  * `href` is what `buildHref` returns: a pathname starting with a single `/`, then any
- * query string and hash.
+ * query string and hash. Under a root prefix it is returned as it is, whatever it is.
  */
 export const joinPathPrefix = (prefix: string, href: string): string => {
+  const base = normalizePathPrefix(prefix);
+
+  // A root mount changes nothing — not even which hrefs are accepted — so an app with no
+  // `Mount` above a tree behaves exactly as one that never heard of mounting.
+  if (base === '/') return href;
+
   if (!href.startsWith('/') || href.startsWith('//')) {
     throw new Error(`typed-router: joinPathPrefix expects an href built from a declared path, got "${href}".`);
   }
-
-  const base = normalizePathPrefix(prefix);
-  if (base === '/') return href;
 
   const [path, rest] = splitAtQuery(href);
   return `${base}${path === '/' ? '' : path}${rest}`;

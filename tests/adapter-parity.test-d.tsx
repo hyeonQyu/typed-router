@@ -1,9 +1,30 @@
 import { attachMetadata as attachCoreMetadata, defineRoutes as defineCoreRoutes } from '@hyeonqyu/typed-router-core';
-import { bindRoutes as bindNextRoutes, defineRoutes as defineNextRoutes, type ResolveHrefRoute } from '@hyeonqyu/typed-router-next';
-import { bindRoutes as bindPagesRoutes, defineRoutes as definePagesRoutes } from '@hyeonqyu/typed-router-next/pages';
-import { bindRoutes as bindExpoRoutes, defineRoutes as defineExpoRoutes } from '@hyeonqyu/typed-router-expo';
-import { defineRoutes as defineReactRoutes } from '@hyeonqyu/typed-router-react';
-import { useCallback } from 'react';
+import {
+  bindRoutes as bindExpoRoutes,
+  defineRoutes as defineExpoRoutes,
+  type MountProps as ExpoMountProps,
+  type TypedRouter as ExpoTypedRouter,
+} from '@hyeonqyu/typed-router-expo';
+import {
+  bindRoutes as bindNextRoutes,
+  defineRoutes as defineNextRoutes,
+  type MountProps as NextMountProps,
+  type TypedRouter as NextTypedRouter,
+  type ResolveHrefRoute,
+} from '@hyeonqyu/typed-router-next';
+import {
+  bindRoutes as bindPagesRoutes,
+  defineRoutes as definePagesRoutes,
+  type MountProps as PagesMountProps,
+  type TypedRouter as PagesTypedRouter,
+} from '@hyeonqyu/typed-router-next/pages';
+import {
+  bindRoutes as bindReactRoutes,
+  defineRoutes as defineReactRoutes,
+  type MountProps as ReactMountProps,
+  type TypedRouter as ReactTypedRouter,
+} from '@hyeonqyu/typed-router-react';
+import { useCallback, type ReactNode } from 'react';
 import { z } from 'zod';
 
 /**
@@ -267,6 +288,79 @@ const useBoundExpoBody = () => {
   return { id, page, same };
 };
 
+/** Binding a core tree to React Router is indistinguishable from declaring it there. */
+const boundReact = bindReactRoutes(coreRoutes);
+const useBoundReactBody = () => {
+  const id: number = boundReact.useTypedParams('/products/[id]').id;
+  const page: number = boundReact.useTypedSearchParams('/products').page;
+  const same: typeof reactRoutes.$types.pathname = boundReact.useTypedPathname() ?? '/home';
+
+  // @ts-expect-error — the bound tree is still checked: `q` is required
+  boundReact.useTypedRouter().push('/search');
+
+  return { id, page, same, objects: boundReact.toRouteObjects() };
+};
+
+/**
+ * `Mount` takes the same props on every adapter, declared or bound, so the host markup
+ * that places a shared feature under a prefix is written once.
+ */
+const MountEverywhere = ({ children }: { children?: ReactNode }) => (
+  <nextRoutes.Mount prefix="/shop">
+    <pagesRoutes.Mount prefix="/shop">
+      <reactRoutes.Mount prefix="/shop">
+        <expoRoutes.Mount prefix="/shop">
+          <boundNext.Mount prefix="/workspace/42/shop">
+            <boundPages.Mount prefix="/workspace/42/shop">
+              <boundReact.Mount prefix="/workspace/42/shop">
+                <boundExpo.Mount prefix="/workspace/42/shop">{children}</boundExpo.Mount>
+              </boundReact.Mount>
+            </boundPages.Mount>
+          </boundNext.Mount>
+        </expoRoutes.Mount>
+      </reactRoutes.Mount>
+    </pagesRoutes.Mount>
+  </nextRoutes.Mount>
+);
+
+/**
+ * Every adapter exports `MountProps` and `TypedRouter` by name, so a host or a shared
+ * feature can type them without reaching into core or deriving them from a hook.
+ */
+const mountProps: [NextMountProps, PagesMountProps, ReactMountProps, ExpoMountProps] = [
+  { prefix: '/shop' },
+  { prefix: '/shop' },
+  { prefix: '/shop', children: null },
+  { prefix: '/shop' },
+];
+const useNamedRouters = () => {
+  const next: NextTypedRouter<typeof tree> = nextRoutes.useTypedRouter();
+  const pages: PagesTypedRouter<typeof tree> = pagesRoutes.useTypedRouter();
+  const react: ReactTypedRouter<typeof tree> = reactRoutes.useTypedRouter();
+  const expo: ExpoTypedRouter<typeof tree> = expoRoutes.useTypedRouter();
+
+  next.push('/products/[id]', { params: { id: 1 } });
+  pages.push('/products/[id]', { params: { id: 1 } });
+  react.push('/products/[id]', { params: { id: 1 } });
+  expo.push('/products/[id]', { params: { id: 1 } });
+
+  return [next, pages, react, expo] as const;
+};
+
+/** A `Mount` without a prefix is a mistake on every adapter alike. */
+const MountInvalid = () => (
+  <>
+    {/* @ts-expect-error — `prefix` is required */}
+    <nextRoutes.Mount>x</nextRoutes.Mount>
+    {/* @ts-expect-error — `prefix` is required */}
+    <pagesRoutes.Mount>x</pagesRoutes.Mount>
+    {/* @ts-expect-error — `prefix` is required */}
+    <reactRoutes.Mount>x</reactRoutes.Mount>
+    {/* @ts-expect-error — `prefix` is required */}
+    <expoRoutes.Mount>x</expoRoutes.Mount>
+  </>
+);
+
 /** Only the React adapter generates router config; the output is plain data. */
 const routeObjects = reactRoutes.toRouteObjects();
 const composed = [{ path: '/', children: routeObjects }, ...routeObjects];
@@ -277,6 +371,9 @@ export {
   ExpoNav,
   icon,
   localized,
+  MountEverywhere,
+  MountInvalid,
+  mountProps,
   NextInvalid,
   NextNav,
   PagesInvalid,
@@ -289,6 +386,8 @@ export {
   shallowOnPagesOnly,
   useBoundBody,
   useBoundExpoBody,
+  useBoundReactBody,
+  useNamedRouters,
   useSharedBody,
   useWebHistoryBody,
 };

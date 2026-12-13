@@ -277,8 +277,8 @@ your navigation functions inherit the same required/optional/forbidden argument 
 4. **No generics, no currying, no provider.** `defineRoutes({...})` only. There is no
    `AppRoutesProvider`, no `useAppRoutes`, no `createAppRoutes<M,C>()`. The *only* curried form is
    `defineRoutes.withMeta<TMetadata, TContext>()({...})` — note the empty `()` between the type
-   arguments and the tree. The one component an adapter adds is the Expo adapter's optional
-   `routes.Mount`, which places a tree under a path prefix; a tree with no `Mount` needs nothing.
+   arguments and the tree. The one component an adapter adds is the optional `routes.Mount` (every
+   adapter), which places a tree under a path prefix; a tree with no `Mount` needs nothing.
 5. **Declare a `searchParamsSchema` on any route whose query string you read.** For a schema-less route
    `SearchParams<...>` and `routes.parseSearchParams(path, ...)` are both `never`, so *any* field read is a
    compile error (`TS2339: Property 'x' does not exist on type 'never'`). At runtime the call still returns a

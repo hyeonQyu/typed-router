@@ -130,6 +130,31 @@ How `_metadata` maps onto the generated route:
 | no page field at all | `{ path }` with nothing to render — the route **matches** and draws nothing, rather than falling through to a trailing `*`. Intended: a node may name a place in the IA without naming a page. Give it a page, or leave it out of the config, if it should 404 |
 | `(group)` key | a pathless layout route |
 
+## A shared feature under a prefix — `bindRoutes` and `Mount`
+
+When a feature's tree is declared with core's `defineRoutes` (framework-free), bind it rather than declaring it again: `export const notesRoutes = bindRoutes(notesTree)` — same paths, schemas and parsers; hooks, `TypedLink`, `toRouteObjects` and `Mount` added.
+
+The feature declares from its own root and never names a prefix. The host nests the feature's route objects under the prefix and wraps the part of the app that renders them in `Mount`:
+
+```tsx
+createBrowserRouter([
+  {
+    element: (
+      <notesRoutes.Mount prefix="/notes">
+        <Shell />
+      </notesRoutes.Mount>
+    ),
+    children: [...routes.toRouteObjects(), { path: 'notes', children: notesRoutes.toRouteObjects() }],
+  },
+]);
+```
+
+- Inside it, `push` / `replace` / `TypedLink` gain the prefix, and the hooks strip it from the URL before matching: on `/notes/note/7`, `useTypedParams('/note/[id]')` is `{ id: 7 }`; `useCurrentRoute().url` stays `/notes/note/7`.
+- It moves **only its own tree** (the context is keyed by the frozen tree object, so two bindings of one tree share it; an `attachMetadata` result is a tree of its own).
+- `Mount` is optional: with none above it the tree lives at `/` and behaves exactly as if `Mount` did not exist.
+- `prefix` is a live pathname, never a pattern; the nearest `Mount` wins. `routes.buildHref` never adds the prefix.
+- Nesting the route objects is the host's job; `Mount` only tells the hooks and links where they are. Put it above every component that links into the feature, not only around the feature's own routes.
+
 ## Common operations
 
 **Navigate** — always the declared pattern plus values, never a concrete URL:
@@ -233,7 +258,7 @@ resolveMetadata(routes.getMetadata('/dashboard'), { locale: 'ko', isAdmin: true 
    ```
 3. **Only routes declaring `searchParamsSchema` accept `searchParams`.** Elsewhere the key is typed `?: never`. Add the schema to that node's `_metadata`, or drop the key.
 4. **A node is navigable only with a `_metadata` block.** `/internal` above is not a pathname, is not in `routes.paths`, and `push('/internal')` will not compile. Add `_metadata: {}` if you want it navigable.
-5. **Never wrap the app in a provider or call `defineRoutes<Meta, Ctx>(...)`.** `AppRoutesProvider` / `useAppRoutes()` were removed in 2.0. `defineRoutes({...})` at module scope; the only curried form is `defineRoutes.withMeta<TMetadata, TContext>()({...})`.
+5. **Never wrap the app in a provider or call `defineRoutes<Meta, Ctx>(...)`.** `AppRoutesProvider` / `useAppRoutes()` were removed in 2.0. (`routes.Mount` is not one: it only places a tree under a path prefix.) `defineRoutes({...})` at module scope; the only curried form is `defineRoutes.withMeta<TMetadata, TContext>()({...})`.
 6. **`TypedLink` takes `href`, not `to`.** `to` is deliberately removed from the prop type so the same markup compiles against the Next.js adapter. All other `Link` props pass through.
 7. **Never hand-write the React Router config.** Generate it with `routes.toRouteObjects()` and compose around it.
 8. **`element` vs `layout`:** `element` is the node's own page; `layout` is the wrapper that renders children through `<Outlet />`. Put a wrapper in `element` on a node with children and it becomes that node's `index` route: it renders at the exact path but never wraps anything, so the children render unwrapped. Put a page in `layout` and the opposite happens — it renders at every descendant path and swallows the children, because a page component has no `<Outlet />`.
@@ -255,9 +280,11 @@ resolveMetadata(routes.getMetadata('/dashboard'), { locale: 'ko', isAdmin: true 
 | --- | --- | --- |
 | `defineRoutes` | `(tree) => TypedRoutes<TTree>` | Entry point. Declares the tree, returns hooks + components + router config. |
 | `defineRoutes.withMeta` | `<TMetadata, TContext>() => (tree) => TypedRoutes<TTree>` | Curried variant enforcing a shared `_metadata` contract. |
+| `bindRoutes` | `(source) => TypedRoutes<typeof source.routes>` | Adds the hooks, `TypedLink`, `toRouteObjects` and `Mount` to a tree built with core. Reuses the source's tree and parsers. |
 | `attachMetadata` | `(source) => (patch) => TypedRoutes`, also `.withMeta<TMetadata, TContext>()(patch)` | For a tree declared in a shared package (usually with core's `defineRoutes`, structure only): attaches this app's metadata by pathname and returns this package's full routes object, so hooks, `TypedLink` and `toRouteObjects` (and so the attached `element` / `lazy`) all see it. Keys are the source's pathnames — an undeclared one is a compile error. Entries merge over the source's `_metadata`; `paramSchema` / `searchParamsSchema` stay the source's. The source is not mutated. |
 | `routes.toRouteObjects` | `() => RouteObject[]` | Generates React Router's config from the tree. |
 | `routes.TypedRoutes` | `() => ReactElement \| null` | `useRoutes(toRouteObjects())`, for use inside `<BrowserRouter>`. |
+| `routes.Mount` | `({ prefix, children }) => ReactElement` | Places this tree under `prefix` for everything rendered inside; without it the tree lives at `/`. |
 | `routes.TypedLink` | `(props: TypedLinkProps<TTree, TPath>) => ReactElement` | `Link` taking `href` + `params` / `searchParams` / `hash`. |
 | `routes.useTypedRouter` | `() => TypedRouter<TTree>` | `push` / `replace` / `prefetch` / `back` / `forward` / `refresh`. |
 | `routes.useTypedParams` | `(pathname, options?) => PathParamsOutput<TPath, TTree>` | Path params of the current URL, typed from the pattern and validated by the segments' `paramSchema`s. Undeclared segments are `string` / `string[]`. |
@@ -282,4 +309,4 @@ resolveMetadata(routes.getMetadata('/dashboard'), { locale: 'ko', isAdmin: true 
 | `searchParamKeys` | `<TKey extends string>() => SearchParamKeysSchema<TKey>` | Declares a route's query keys with no schema library: `searchParamsSchema: searchParamKeys<'redirectUrl'>()`. Each key optional; written as `string \| number \| boolean \| bigint` (or a list), read back as `string \| string[]`; any other key is a compile error. Validates nothing, so reading returns the raw values. Keys go in the type argument — calling it without one does not compile. |
 | `children` | `(node) => RouteChildren<TNode>` | One node's children with `_metadata` gone from the value **and** the type — for a menu level, a breadcrumb's siblings or a section index, where `Object.values(node)` would otherwise yield the metadata block. Returns an object, so `keys`/`values`/`entries` all work; `(group)` keys are children like any other. There is no `routes.` equivalent — use this one. |
 | `buildHref`, `matchRoute`, `collectRoutes`, `parseSearchParams`, `parsePathParams`, `toSearchParamsString`, `isRouteGroup`, `METADATA_KEY` | — | Untyped core primitives, re-exported. Prefer the methods on `routes`. |
-| Types | `Pathname`, `SearchParams`, `RouteNodeOf`, `RouteMetadataOf`, `CollectedRouteOf`, `RouteArgs`, `RouteChildren`, `PathParams`, `PathParamsOutput`, `RouteMatch`, `RoutePaths`, `RouteMetadata`, `BuiltinMetadata`, `MetadataValue`, `AnySchema`, `SearchParamKeysSchema`, `SearchParamsErrorMode`, `TypedLinkProps`, `TypedRouter`, `TypedRoutes`, `CurrentRoute`, `NavigateArgs`, `NavigateArgsTuple`, `NavigateOptions` | All exported from `@hyeonqyu/typed-router-react`. |
+| Types | `Pathname`, `SearchParams`, `RouteNodeOf`, `RouteMetadataOf`, `CollectedRouteOf`, `RouteArgs`, `RouteChildren`, `PathParams`, `PathParamsOutput`, `RouteMatch`, `RoutePaths`, `RouteMetadata`, `BuiltinMetadata`, `MetadataValue`, `AnySchema`, `SearchParamKeysSchema`, `SearchParamsErrorMode`, `TypedLinkProps`, `TypedRouter`, `TypedRoutes`, `CurrentRoute`, `MountProps`, `NavigateArgs`, `NavigateArgsTuple`, `NavigateOptions` | All exported from `@hyeonqyu/typed-router-react`. |

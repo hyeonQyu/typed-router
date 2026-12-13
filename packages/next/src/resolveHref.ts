@@ -1,6 +1,7 @@
 import {
   appendHrefArgs,
   buildHref,
+  joinPathPrefix,
   type BuildHrefArgs,
   type RouteMetadata,
   type RoutePaths,
@@ -53,15 +54,17 @@ export const toResolverHook = <TTree>(options?: BindRoutesOptions<TTree>): UseRa
   (options?.useResolveHref as UseRawResolveHref | undefined) ?? useNoResolver;
 
 /**
- * The resolver's URL when it returns one, carrying the caller's search params and hash,
- * the route's own href otherwise.
+ * The resolver's URL, carrying the caller's search params and hash — or `undefined` when
+ * the resolver keeps the route's own href.
+ *
+ * A resolved URL is not a route path, so it never gains a mount prefix.
  */
-export const toHref = (
+export const toResolvedHref = (
   routes: RouteTree<unknown>,
   resolve: ResolveHref<unknown> | undefined,
   pathname: string,
   args?: BuildHrefArgs,
-): string => {
+): string | undefined => {
   const resolved = resolve?.({
     pathname: pathname as never,
     metadata: (routes.getMetadata(pathname as never) as RouteMetadata | undefined) ?? {},
@@ -70,8 +73,20 @@ export const toHref = (
     hash: args?.hash,
   });
 
-  return resolved === undefined ? buildHref(pathname, args) : appendHrefArgs(resolved, args);
+  return resolved === undefined ? undefined : appendHrefArgs(resolved, args);
 };
+
+/**
+ * The resolver's URL when it returns one, the route's own href under the tree's mount
+ * prefix otherwise.
+ */
+export const toHref = (
+  routes: RouteTree<unknown>,
+  resolve: ResolveHref<unknown> | undefined,
+  pathname: string,
+  args: BuildHrefArgs | undefined,
+  prefix: string,
+): string => toResolvedHref(routes, resolve, pathname, args) ?? joinPathPrefix(prefix, buildHref(pathname, args));
 
 /** `https://…`, `mailto:…`, `//cdn…` — a URL that leaves the app, so there is nothing to prefetch. */
 export const isAbsoluteUrl = (href: string): boolean => /^(?:[a-z][a-z\d+\-.]*:|\/\/)/i.test(href);

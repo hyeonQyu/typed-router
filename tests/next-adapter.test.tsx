@@ -9,11 +9,14 @@
  * all of its own logic lives.
  */
 import { attachMetadata as attachCoreMetadata, defineRoutes as defineCoreRoutes } from '@hyeonqyu/typed-router-core';
-import { attachMetadata, bindRoutes, defineRoutes, type RouteMetadata } from '@hyeonqyu/typed-router-next';
+import { attachMetadata, bindRoutes, defineRoutes, RouteMismatchError, type RouteMetadata } from '@hyeonqyu/typed-router-next';
 import { cleanup, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import { runtimeGraph } from './runtime-graph';
 import { router, setLocation } from './stubs/next-navigation';
 
 const routes = defineRoutes({
@@ -334,5 +337,189 @@ describe('useResolveHref', () => {
       hash: 'top',
     });
     expect(router.push).toHaveBeenCalledWith('/products/7?tab=info#top', { scroll: undefined });
+  });
+});
+
+describe('mounting under a path prefix', () => {
+  const notesTree = defineCoreRoutes({
+    '': { _metadata: { title: 'Notes', searchParamsSchema: z.object({ tag: z.enum(['work', 'home']).optional() }) } },
+    note: { '[id]': { _metadata: { title: 'Note', paramSchema: z.number() } } },
+  });
+  const notes = bindRoutes(notesTree);
+  const host = defineRoutes({ '': { _metadata: { title: 'Home' } }, settings: { _metadata: { title: 'Settings' } } });
+
+  const mounted = (prefix: string, url: string, children: ReactNode) => {
+    setLocation(url);
+    return render(<notes.Mount prefix={prefix}>{children}</notes.Mount>);
+  };
+
+  test('the URL loses the prefix before it is read against the tree', () => {
+    const Probe = () => {
+      const { pathname, url } = notes.useCurrentRoute();
+      return (
+        <Show
+          value={{
+            pathname,
+            url,
+            typed: notes.useTypedPathname(),
+            node: notes.useCurrentRouteNode('/note/[id]') !== null,
+            params: notes.useTypedParams('/note/[id]'),
+          }}
+        />
+      );
+    };
+
+    mounted('/notes', '/notes/note/42', <Probe />);
+    expect(out()).toEqual({ pathname: '/note/[id]', url: '/notes/note/42', typed: '/note/[id]', node: true, params: { id: 42 } });
+  });
+
+  test('the prefix itself is the tree’s root, and search params read as usual', () => {
+    const Probe = () => <Show value={{ pathname: notes.useTypedPathname(), query: notes.useTypedSearchParams('/') }} />;
+
+    mounted('/notes', '/notes?tag=work', <Probe />);
+    expect(out()).toEqual({ pathname: '/', query: { tag: 'work' } });
+  });
+
+  test('a URL outside the prefix is none of the tree’s routes — compared by segment, not by text', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    mounted('/notes', '/notesy/note/1', <Probe />);
+    expect(out()).toBeNull();
+  });
+
+  test('without a Mount the tree lives at `/`: a URL under /notes is not one of its routes', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    at('/notes/note/42', <Probe />);
+    expect(out()).toBeNull();
+
+    const Params = () => <Show value={notes.useTypedParams('/note/[id]')} />;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => at('/notes/note/42', <Params />)).toThrow(RouteMismatchError);
+  });
+
+  test('push, replace, prefetch and TypedLink gain the prefix', () => {
+    const Probe = () => {
+      const typed = notes.useTypedRouter();
+      typed.push('/note/[id]', { params: { id: 42 } });
+      typed.replace('/', { searchParams: { tag: 'home' } });
+      typed.prefetch('/note/[id]', { params: { id: 7 } });
+      return null;
+    };
+
+    mounted(
+      '/notes',
+      '/notes',
+      <>
+        <Probe />
+        <notes.TypedLink href="/note/[id]" params={{ id: 9 }} hash="top">
+          deep
+        </notes.TypedLink>
+        <notes.TypedLink href="/">root</notes.TypedLink>
+      </>,
+    );
+
+    expect(router.push).toHaveBeenCalledWith('/notes/note/42', { scroll: undefined });
+    expect(router.replace).toHaveBeenCalledWith('/notes?tag=home', { scroll: undefined });
+    expect(router.prefetch).toHaveBeenCalledWith('/notes/note/7');
+    expect(screen.getByRole('link', { name: 'deep' }).getAttribute('href')).toBe('/notes/note/9#top');
+    expect(screen.getByRole('link', { name: 'root' }).getAttribute('href')).toBe('/notes');
+  });
+
+  test('a Mount moves only its own tree: host links and hooks rendered inside it are untouched', () => {
+    const HostProbe = () => <Show value={host.useTypedPathname()} />;
+
+    mounted(
+      '/notes',
+      '/settings',
+      <>
+        <host.TypedLink href="/settings">settings</host.TypedLink>
+        <notes.TypedLink href="/">notes</notes.TypedLink>
+        <HostProbe />
+      </>,
+    );
+
+    expect(screen.getByRole('link', { name: 'settings' }).getAttribute('href')).toBe('/settings');
+    expect(screen.getByRole('link', { name: 'notes' }).getAttribute('href')).toBe('/notes');
+    expect(out()).toBe('/settings');
+  });
+
+  test('two trees mounted side by side each keep their own prefix', () => {
+    const tasks = bindRoutes(defineCoreRoutes({ '': { _metadata: {} }, task: { '[id]': { _metadata: {} } } }));
+
+    render(
+      <notes.Mount prefix="/notes">
+        <tasks.Mount prefix="/tasks">
+          <notes.TypedLink href="/">notes</notes.TypedLink>
+          <tasks.TypedLink href="/task/[id]" params={{ id: '1' }}>
+            task
+          </tasks.TypedLink>
+        </tasks.Mount>
+      </notes.Mount>,
+    );
+
+    expect(screen.getByRole('link', { name: 'notes' }).getAttribute('href')).toBe('/notes');
+    expect(screen.getByRole('link', { name: 'task' }).getAttribute('href')).toBe('/tasks/task/1');
+  });
+
+  test('binding the same tree twice shares one Mount, and the nearest Mount wins', () => {
+    const again = bindRoutes(notesTree);
+
+    render(
+      <notes.Mount prefix="/notes">
+        <again.TypedLink href="/">outer</again.TypedLink>
+        <notes.Mount prefix="/archive/">
+          <again.TypedLink href="/">inner</again.TypedLink>
+        </notes.Mount>
+      </notes.Mount>,
+    );
+
+    expect(screen.getByRole('link', { name: 'outer' }).getAttribute('href')).toBe('/notes');
+    expect(screen.getByRole('link', { name: 'inner' }).getAttribute('href')).toBe('/archive');
+  });
+
+  test('a URL returned by useResolveHref is not a route path, so it is never prefixed', () => {
+    const resolved = bindRoutes(notesTree, {
+      useResolveHref: () => (route) => (route.pathname === '/' ? '/legacy-notes' : undefined),
+    });
+    const Probe = () => {
+      const typed = resolved.useTypedRouter();
+      typed.push('/');
+      typed.push('/note/[id]', { params: { id: 1 } });
+      return <resolved.TypedLink href="/">list</resolved.TypedLink>;
+    };
+
+    mounted('/notes', '/notes', <Probe />);
+
+    expect(router.push).toHaveBeenNthCalledWith(1, '/legacy-notes', { scroll: undefined });
+    expect(router.push).toHaveBeenNthCalledWith(2, '/notes/note/1', { scroll: undefined });
+    expect(screen.getByRole('link', { name: 'list' }).getAttribute('href')).toBe('/legacy-notes');
+  });
+
+  test('a root Mount changes nothing', () => {
+    const Probe = () => <Show value={notes.useTypedParams('/note/[id]')} />;
+
+    mounted('/', '/note/5', <Probe />);
+    expect(out()).toEqual({ id: 5 });
+  });
+
+  test('a prefix still written as a pattern is refused', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<notes.Mount prefix="/workspace/[ws]/notes">{null}</notes.Mount>)).toThrow(/contains the pattern "\[ws\]"/);
+  });
+
+  /**
+   * `Mount` and `TypedLink` are rendered from server components, where React context does
+   * not exist. Every module the package root loads that is not behind `'use client'` must
+   * therefore stay clear of it — a regression here would only show up in a real RSC build.
+   */
+  test('the server-safe half of the entry never touches React context', () => {
+    const source = resolve(__dirname, '../packages/next/src');
+    const { files } = runtimeGraph(resolve(source, 'index.ts'), { stopAtClientBoundary: true });
+
+    for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\b(createContext|useContext)\b/);
+    expect(files.map((file) => file.slice(source.length + 1))).toEqual(
+      expect.arrayContaining(['index.ts', 'defineRoutes.tsx', 'TypedLink.tsx', 'mountKey.ts']),
+    );
   });
 });

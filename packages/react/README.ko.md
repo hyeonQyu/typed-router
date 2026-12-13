@@ -144,6 +144,47 @@ function Products() {
 
 여기서는 Suspense 경계나 클라이언트/서버 분리를 신경 쓸 필요가 없습니다 — `useTypedSearchParams`는 React Router의 `useLocation()`을 직접 읽습니다. 손으로 수정한 URL이 검증에 실패했을 때 두 훅이 받는 `onError` 모드는 프로젝트 개요를 참고하세요. 트리 노드나 선언된 패턴만 필요하다면 `useCurrentRouteNode()`와 `useTypedPathname()`도 사용할 수 있습니다.
 
+## 6. 공유 피처를 prefix 아래에 붙이기 — `bindRoutes`와 `Mount`
+
+피처 패키지는 트리를 `@hyeonqyu/typed-router-core`로, 자기 루트를 기준으로 선언하고 prefix를 직접 적지 않을 수 있습니다. `bindRoutes`는 그 트리를 다시 선언하지 않고 훅, `TypedLink`, `toRouteObjects`, `Mount`를 붙여 줍니다:
+
+```tsx
+import { attachMetadata, bindRoutes } from '@hyeonqyu/typed-router-react';
+import { notesTree } from '@acme/notes'; // core로 선언: ''와 note/[id]
+import { NoteScreen, NotesListScreen } from './screens';
+
+export const notesRoutes = bindRoutes(notesTree);
+
+// React Router용으로 화면을 붙인 라우트 객체 — 호스트가 자기 prefix 아래에 중첩하는 상대 경로입니다.
+export const notesRouteObjects = attachMetadata(notesTree)({
+  '/': { element: <NotesListScreen /> },
+  '/note/[id]': { element: <NoteScreen /> },
+}).toRouteObjects();
+```
+
+어디에 둘지는 그 피처를 담는 앱이 정합니다. 피처의 라우트 객체를 prefix 아래에 중첩하고, 그것을 렌더하는 부분 — 그리고 그 안으로 들어가는 링크가 있는 부분 — 을 트리의 `Mount`로 감쌉니다:
+
+```tsx
+createBrowserRouter([
+  {
+    element: (
+      <notesRoutes.Mount prefix="/notes">
+        <Shell />
+      </notesRoutes.Mount>
+    ),
+    children: [...routes.toRouteObjects(), { path: 'notes', children: notesRouteObjects }],
+  },
+]);
+```
+
+`Mount` 안에서는:
+
+- `push`, `replace`, `TypedLink`에 prefix가 붙습니다: `push('/note/[id]', { params: { id: 7 } })`는 `/notes/note/7`로 갑니다.
+- 매칭 전에 URL에서 prefix를 뗍니다: `/notes/note/7`에서 `useTypedParams('/note/[id]')`는 `{ id: 7 }`을 돌려주고, `useCurrentRoute()`, `useTypedPathname()`, `useCurrentRouteNode()`는 `/note/[id]`를 봅니다. `useCurrentRoute().url`은 실제 경로인 `/notes/note/7` 그대로입니다.
+- 이 트리만 옮겨집니다. 같은 자리에 렌더되는 호스트 자신의 라우트는 그대로입니다.
+
+위에 `Mount`가 없으면 트리는 `/`에 있고, `Mount`가 없던 때와 완전히 똑같이 동작합니다 — 피처의 단독 앱은 같은 라우트 객체를 `createBrowserRouter`의 최상위에 넘기면 됩니다. prefix는 패턴이 아니라 실제 경로이고, 가장 가까운 `Mount`가 이깁니다. 같은 트리를 두 번 바인딩해도 `Mount`는 하나를 공유합니다. `attachMetadata`의 결과는 별개의 트리이므로, 그 결과에서 읽은 훅은 그 결과의 `Mount`로 옮겨집니다. `routes.buildHref`는 평범한 함수라서 prefix를 붙이지 않습니다.
+
 ## framework mode
 
 이 가이드는 앱이 라우터 설정을 직접 소유하는 React Router의 **라이브러리 모드**를 다룹니다. **framework mode**(`@react-router/dev`, `app/routes.ts` 설정)에서는 `toRouteObjects()`를 쓸 수 없습니다. 이쪽은 런타임에 해석되는 React 엘리먼트인 `element` / `Component`를 내보내는데, framework mode의 `RouteConfigEntry`는 빌드 타임에 해석해서 라우트마다 코드 스플리팅하고 타입을 생성할 수 있는 모듈 경로 `file`을 원하기 때문입니다.
