@@ -14,3 +14,4 @@ What is specific to this adapter:
 - [`src/App.tsx`](./src/App.tsx) shows that generation costs no control: `routes.toRouteObjects()` is nested under a hand-written shell and combined with an index redirect and a `*` catch-all that the tree knows nothing about.
 - `/home` renders the generated `RouteObject[]` so you can compare it against the tree.
 - `/docs/a/b/c` reports `slug`, even though the generated React Router path is `*`.
+- `/notes` is a feature from [`web-notes-feature`](../web-notes-feature), declared from its own root. `src/App.tsx` nests its route objects under `notes` and wraps the shell in `<notesRoutes.Mount prefix="/notes">`; [`react-notes-example`](../react-notes-example) runs the same screens at `/`.

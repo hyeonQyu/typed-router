@@ -1,0 +1,26 @@
+{
+  "name": "react-notes-example",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The notes feature as its own React Router app: the same tree and screens react-example mounts under /notes, mounted at /",
+  "scripts": {
+    "dev": "vite --port 5175",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5175",
+    "type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hyeonqyu/typed-router-react": "workspace:*",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.6",
+    "web-notes-feature": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.0.1"
+  }
+}

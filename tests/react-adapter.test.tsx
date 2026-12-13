@@ -8,10 +8,10 @@
  * type tests next door prove the signatures; this file proves the behaviour behind them.
  */
 import { defineRoutes as defineCoreRoutes } from '@hyeonqyu/typed-router-core';
-import { attachMetadata, defineRoutes } from '@hyeonqyu/typed-router-react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { attachMetadata, bindRoutes, defineRoutes } from '@hyeonqyu/typed-router-react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Outlet, Route, RouterProvider, Routes, useLocation, type RouteObject } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -258,5 +258,176 @@ describe('attachMetadata', () => {
 
     at('/orders/7', <Probe />);
     expect(out()).toEqual({ title: 'Order', params: { id: 7 } });
+  });
+});
+
+describe('mounting under a path prefix', () => {
+  // A feature's tree declared with core, as a shared package would; each app binds it.
+  const notesTree = defineCoreRoutes({
+    '': { _metadata: { title: 'Notes', searchParamsSchema: z.object({ tag: z.enum(['work', 'home']).optional() }) } },
+    note: { '[id]': { _metadata: { title: 'Note', paramSchema: z.number() } } },
+  });
+  const notes = bindRoutes(notesTree);
+
+  const NotesList = () => (
+    <>
+      <p>notes list at {notes.useTypedPathname()}</p>
+      <notes.TypedLink href="/note/[id]" params={{ id: 42 }}>
+        open 42
+      </notes.TypedLink>
+    </>
+  );
+
+  const NoteScreen = () => {
+    const { id } = notes.useTypedParams('/note/[id]');
+    const router = notes.useTypedRouter();
+    return (
+      <>
+        <p>note {id}</p>
+        <button type="button" onClick={() => router.push('/', { searchParams: { tag: 'work' } })}>
+          back to list
+        </button>
+      </>
+    );
+  };
+
+  /** The feature's route objects, with its screens attached — the same in every app. */
+  const featureRoutes = attachMetadata(notesTree)({
+    '/': { element: <NotesList /> },
+    '/note/[id]': { element: <NoteScreen /> },
+  }).toRouteObjects();
+
+  /** Mounts the feature's route objects under `prefix`, with the Mount at the root as a host app would. */
+  const app = (prefix: string, url: string, extra: RouteObject[] = []) => {
+    const Location = () => <span data-testid="location">{`${useLocation().pathname}${useLocation().search}`}</span>;
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <notes.Mount prefix={prefix}>
+              <Outlet />
+              <Location />
+            </notes.Mount>
+          ),
+          children: [prefix === '/' ? { children: featureRoutes } : { path: prefix.slice(1), children: featureRoutes }, ...extra],
+        },
+      ],
+      { initialEntries: [url] },
+    );
+
+    return render(<RouterProvider router={router} />);
+  };
+
+  test('the same feature routes navigate under /notes in one app and at / in another', async () => {
+    for (const prefix of ['/notes', '/']) {
+      const base = prefix === '/' ? '' : prefix;
+      app(prefix, prefix);
+
+      expect(screen.getByText('notes list at /')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'open 42' }).getAttribute('href')).toBe(`${base}/note/42`);
+
+      fireEvent.click(screen.getByRole('link', { name: 'open 42' }));
+      expect(await screen.findByText('note 42')).toBeTruthy();
+      expect(screen.getByTestId('location').textContent).toBe(`${base}/note/42`);
+
+      fireEvent.click(screen.getByRole('button', { name: 'back to list' }));
+      expect(await screen.findByText('notes list at /')).toBeTruthy();
+      expect(screen.getByTestId('location').textContent).toBe(`${base || '/'}?tag=work`);
+
+      cleanup();
+    }
+  });
+
+  test('the URL loses the prefix before it is read against the tree', () => {
+    const Probe = () => {
+      const { pathname, url } = notes.useCurrentRoute();
+      return (
+        <Show
+          value={{ pathname, url, node: notes.useCurrentRouteNode('/note/[id]') !== null, params: notes.useTypedParams('/note/[id]') }}
+        />
+      );
+    };
+
+    at(
+      '/notes/note/7',
+      <notes.Mount prefix="/notes">
+        <Probe />
+      </notes.Mount>,
+    );
+    expect(out()).toEqual({ pathname: '/note/[id]', url: '/notes/note/7', node: true, params: { id: 7 } });
+  });
+
+  test('a URL outside the prefix is none of the tree’s routes; without a Mount neither is /notes', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    at(
+      '/settings',
+      <notes.Mount prefix="/notes">
+        <Probe />
+      </notes.Mount>,
+    );
+    expect(out()).toBeNull();
+
+    cleanup();
+    at('/notes/note/7', <Probe />);
+    expect(out()).toBeNull();
+  });
+
+  test('replace gains the prefix; host links rendered inside the Mount are untouched', () => {
+    const Probe = () => {
+      const router = notes.useTypedRouter();
+      return (
+        <button type="button" onClick={() => router.replace('/note/[id]', { params: { id: 3 } })}>
+          go
+        </button>
+      );
+    };
+    const Location = () => <span data-testid="location">{useLocation().pathname}</span>;
+
+    at(
+      '/notes',
+      <notes.Mount prefix="/notes">
+        <Probe />
+        <Location />
+        <routes.TypedLink href="/home">host</routes.TypedLink>
+      </notes.Mount>,
+    );
+
+    expect(screen.getByRole('link', { name: 'host' }).getAttribute('href')).toBe('/home');
+    fireEvent.click(screen.getByRole('button', { name: 'go' }));
+    expect(screen.getByTestId('location').textContent).toBe('/notes/note/3');
+  });
+
+  test('binding the same tree twice shares one Mount, and the nearest Mount wins', () => {
+    const again = bindRoutes(notesTree);
+
+    at(
+      '/',
+      <notes.Mount prefix="/notes">
+        <again.TypedLink href="/">outer</again.TypedLink>
+        <notes.Mount prefix="/archive">
+          <again.TypedLink href="/">inner</again.TypedLink>
+        </notes.Mount>
+      </notes.Mount>,
+    );
+
+    expect(screen.getByRole('link', { name: 'outer' }).getAttribute('href')).toBe('/notes');
+    expect(screen.getByRole('link', { name: 'inner' }).getAttribute('href')).toBe('/archive');
+  });
+
+  test('a prefix still written as a pattern is refused', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<notes.Mount prefix="/workspace/[ws]/notes">{null}</notes.Mount>)).toThrow(/contains the pattern "\[ws\]"/);
+  });
+});
+
+describe('bindRoutes', () => {
+  test('a tree declared with core gets the adapter without being rebuilt', () => {
+    const tree = defineCoreRoutes({ home: { _metadata: { title: 'Home' } } });
+    const bound = bindRoutes(tree);
+
+    expect(bound.routes).toBe(tree.routes);
+    expect(bound.paths).toBe(tree.paths);
+    expect(bound.toRouteObjects()).toEqual([{ path: 'home' }]);
   });
 });

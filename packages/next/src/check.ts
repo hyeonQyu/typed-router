@@ -121,6 +121,10 @@ const compare = (routes: RoutesLike, onDisk: readonly string[], ignore: readonly
  * if (!report.inSync) console.error(report.missingFromAppDir, report.missingFromTree);
  * ```
  *
+ * For a tree mounted under a prefix, pass the directory it is mounted at —
+ * `'src/app/notes'` for a tree mounted at `/notes` — and leave that directory out of
+ * the host's own check with `ignore: ['/notes/*']`.
+ *
  * `appDir` is resolved from the current working directory. Node-only: this module
  * reads the filesystem and is published on its own entry point so `fs` never reaches
  * a browser bundle.

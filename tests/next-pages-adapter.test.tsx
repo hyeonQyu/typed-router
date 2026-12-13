@@ -18,14 +18,13 @@ import {
   type RouteMetadata,
 } from '@hyeonqyu/typed-router-next/pages';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import { runtimeGraph } from './runtime-graph';
 import { router, setPage } from './stubs/next-router';
 
 const shared = defineCoreRoutes({
@@ -402,60 +401,128 @@ describe('defineRoutes and attachMetadata', () => {
   });
 });
 
-/**
- * Every module the Pages Router entry loads at runtime, and the bare specifiers they
- * import. Type-only imports are skipped, because they are erased and load nothing.
- */
-const runtimeGraph = (entry: string) => {
-  const files = new Set<string>();
-  const specifiers = new Set<string>();
+describe('mounting under a path prefix', () => {
+  const notesTree = defineCoreRoutes({
+    '': { _metadata: { title: 'Notes' } },
+    note: { '[id]': { _metadata: { title: 'Note', paramSchema: z.number() } } },
+  });
+  const notes = bindRoutes(notesTree);
 
-  const visit = (file: string) => {
-    if (files.has(file)) return;
-    files.add(file);
-
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
-
-    for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
-      if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-
-      const typeOnly = ts.isImportDeclaration(statement)
-        ? statement.importClause?.isTypeOnly ||
-          (statement.importClause !== undefined &&
-            !statement.importClause.name &&
-            statement.importClause.namedBindings !== undefined &&
-            ts.isNamedImports(statement.importClause.namedBindings) &&
-            statement.importClause.namedBindings.elements.every((element) => element.isTypeOnly))
-        : statement.isTypeOnly ||
-          (statement.exportClause !== undefined &&
-            ts.isNamedExports(statement.exportClause) &&
-            statement.exportClause.elements.every((element) => element.isTypeOnly));
-      if (typeOnly) continue;
-
-      const specifier = statement.moduleSpecifier.text;
-      if (!specifier.startsWith('.')) {
-        specifiers.add(specifier);
-        continue;
-      }
-
-      const base = resolve(dirname(file), specifier);
-      const candidates = [`${base}.ts`, `${base}.tsx`, resolve(base, 'index.ts')];
-      const found = candidates.find((candidate) => {
-        try {
-          readFileSync(candidate);
-          return true;
-        } catch {
-          return false;
-        }
-      });
-      if (found) visit(found);
-    }
+  const mounted = (prefix: string, page: Parameters<typeof setPage>, children: ReactNode) => {
+    setPage(...page);
+    return render(<notes.Mount prefix={prefix}>{children}</notes.Mount>);
   };
 
-  visit(entry);
-  return { files: [...files], specifiers: [...specifiers] };
-};
+  test('the page loses the prefix before it is looked up in the tree', () => {
+    const Probe = () => {
+      const { pathname, url } = notes.useCurrentRoute();
+      return <Show value={{ pathname, url, params: notes.useTypedParams('/note/[id]') }} />;
+    };
+
+    mounted('/notes', ['/notes/note/[id]', '/notes/note/42', { id: '42' }], <Probe />);
+    expect(out()).toEqual({ pathname: '/note/[id]', url: '/notes/note/42', params: { id: 42 } });
+  });
+
+  test('the prefix itself is the tree’s root', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    mounted('/notes', ['/notes', '/notes'], <Probe />);
+    expect(out()).toBe('/');
+  });
+
+  test('a prefix with a host segment filled in matches the page, and the host param stays out of the tree’s', () => {
+    const Probe = () => <Show value={{ pathname: notes.useTypedPathname(), params: notes.useTypedParams('/note/[id]') }} />;
+
+    mounted('/workspace/42/notes', ['/workspace/[ws]/notes/note/[id]', '/workspace/42/notes/note/7', { ws: '42', id: '7' }], <Probe />);
+    expect(out()).toEqual({ pathname: '/note/[id]', params: { id: 7 } });
+  });
+
+  test('a page outside the prefix is none of the tree’s routes', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    mounted('/notes', ['/settings', '/settings'], <Probe />);
+    expect(out()).toBeNull();
+
+    cleanup();
+    mounted('/workspace/42/notes', ['/workspace/[ws]/notes', '/workspace/43/notes', { ws: '43' }], <Probe />);
+    expect(out()).toBeNull();
+  });
+
+  /**
+   * On a statically optimized page `router.query` is empty until hydration, so the host's
+   * `[ws]` in the mount point has no value yet. That is "not ready", not "somewhere else".
+   */
+  test('a host segment in the prefix with no value yet is not ready, rather than a mismatch', () => {
+    const Route = () => <Show value={notes.useCurrentRoute().pathname} />;
+    const Params = () => <Show value={notes.useTypedParams('/note/[id]')} />;
+
+    mounted(
+      '/workspace/42/notes',
+      ['/workspace/[ws]/notes/note/[id]', '/workspace/42/notes/note/7', { ws: '42', id: '7' }, { isReady: false }],
+      <Route />,
+    );
+    expect(out()).toBeNull();
+
+    cleanup();
+    quietly();
+    expect(() =>
+      mounted(
+        '/workspace/42/notes',
+        ['/workspace/[ws]/notes/note/[id]', '/workspace/42/notes/note/7', { ws: '42', id: '7' }, { isReady: false }],
+        <Params />,
+      ),
+    ).toThrow(RouteNotReadyError);
+  });
+
+  test('without a Mount the tree lives at `/`: a page under /notes is not one of its routes', () => {
+    const Probe = () => <Show value={notes.useTypedPathname()} />;
+
+    at(['/notes/note/[id]', '/notes/note/42', { id: '42' }], <Probe />);
+    expect(out()).toBeNull();
+  });
+
+  test('push, replace, prefetch and TypedLink gain the prefix', async () => {
+    let typed: ReturnType<typeof notes.useTypedRouter> | undefined;
+    const Probe = () => {
+      typed = notes.useTypedRouter();
+      return null;
+    };
+
+    mounted(
+      '/notes',
+      ['/notes', '/notes'],
+      <>
+        <Probe />
+        <notes.TypedLink href="/note/[id]" params={{ id: 9 }}>
+          deep
+        </notes.TypedLink>
+      </>,
+    );
+
+    await typed!.push('/note/[id]', { params: { id: 42 } });
+    await typed!.replace('/');
+    await typed!.prefetch('/note/[id]', { params: { id: 7 } });
+
+    expect(router.push).toHaveBeenCalledWith('/notes/note/42', undefined, { scroll: undefined, shallow: undefined });
+    expect(router.replace).toHaveBeenCalledWith('/notes', undefined, { scroll: undefined, shallow: undefined });
+    expect(router.prefetch).toHaveBeenCalledWith('/notes/note/7');
+    expect(screen.getByRole('link', { name: 'deep' }).getAttribute('href')).toBe('/notes/note/9');
+  });
+
+  test('a Mount moves only its own tree', () => {
+    mounted(
+      '/notes',
+      ['/', '/'],
+      <>
+        <routes.TypedLink href="/home">home</routes.TypedLink>
+        <notes.TypedLink href="/">notes</notes.TypedLink>
+      </>,
+    );
+
+    expect(screen.getByRole('link', { name: 'home' }).getAttribute('href')).toBe('/home');
+    expect(screen.getByRole('link', { name: 'notes' }).getAttribute('href')).toBe('/notes');
+  });
+});
 
 describe('isolation from the App Router entry', () => {
   test('nothing the Pages Router entry loads reaches next/navigation or the App Router hooks', () => {

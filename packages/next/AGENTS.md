@@ -52,7 +52,7 @@ export type AppPathname = typeof routes.$types.pathname;
 // | '/files/[[...path]]' | '/profile' | '/internal/stats'
 ```
 
-There is no provider, no generic, nothing to mount. Segment keys are Next.js syntax: `products` static, `[id]` dynamic, `[...slug]` catch-all, `[[...path]]` optional catch-all, `(group)` contributes no URL segment. **A node is a navigable destination only when it carries a `_metadata` block** — nodes without one only namespace their children (add `_metadata: {}` to make one navigable).
+There is no provider, no generic, nothing to wrap the app in — the one optional component is `routes.Mount`, for a tree placed under a path prefix. Segment keys are Next.js syntax: `products` static, `[id]` dynamic, `[...slug]` catch-all, `[[...path]]` optional catch-all, `(group)` contributes no URL segment. **A node is a navigable destination only when it carries a `_metadata` block** — nodes without one only namespace their children (add `_metadata: {}` to make one navigable).
 
 ## Server components — the data half
 
@@ -211,9 +211,27 @@ export const routes = bindRoutes(shared); // same paths, schemas and parsers; ho
 
 When a route is in the tree but served elsewhere (a blog on another domain), pass `bindRoutes(tree, { useResolveHref })`. `useResolveHref` is a hook returning `({ pathname, metadata, params, searchParams, hash }) => string | undefined`. `push`, `replace`, `prefetch` and `TypedLink` use the returned URL, or the route's own href on `undefined`. The caller's `searchParams` and `hash` are applied to the returned URL with core's `appendHrefArgs`: a passed key replaces that key in its query, a passed hash replaces its hash. `prefetch` skips absolute URLs. The library reads no metadata key: the app picks the field that holds the destination. Return a stable function (`useCallback`). With the option set, render `TypedLink` from client components. `/pages`'s `bindRoutes` takes the same option.
 
+## Mounting a tree under a prefix — `Mount`
+
+A feature package declares its tree from its own root and binds it once; the app that hosts it decides the prefix. `Mount` is optional: a tree with no `Mount` above it lives at `/` and behaves exactly as if `Mount` did not exist.
+
+```tsx
+// app/layout.tsx — a server component is fine
+<notesRoutes.Mount prefix="/notes">{children}</notesRoutes.Mount>
+// the feature's pages live under app/notes/
+```
+
+- Inside it, `push` / `replace` / `prefetch` / `TypedLink` gain the prefix, and the hooks strip it from the URL before matching: on `/notes/note/7`, `useTypedParams('/note/[id]')` is `{ id: 7 }`; `useCurrentRoute().url` stays `/notes/note/7`.
+- It moves **only its own tree**. A tree is recognized by its set of pathnames (a hash of `routes.paths`), because the key has to cross from a server component to the client; two trees with exactly the same pathnames share one `Mount`.
+- `Mount` and `TypedLink` stay server-safe: the context lives in a `'use client'` module they render through.
+- A URL returned by `useResolveHref` is never prefixed. `routes.buildHref` never adds the prefix either.
+- `prefix` is a live pathname (`/workspace/42/notes`), never a pattern (`/workspace/[ws]/notes` throws). The nearest `Mount` wins.
+- `/pages` has the same `Mount`; it strips the prefix from `router.pathname`, comparing a host dynamic segment by its `router.query` value.
+- Check a mounted tree against the directory it is mounted at (`'src/app/notes'`), and leave that directory out of the host's check with `ignore: ['/notes/*']`.
+
 ## Pages Router
 
-`@hyeonqyu/typed-router-next/pages` exposes the same surface plus `RouterReady` / `useRouterReady` — `defineRoutes`, `attachMetadata`, `bindRoutes`, `TypedLink`, `useTypedRouter`, `useTypedParams`, `useTypedSearchParams`, `useTypedPathname`, `useCurrentRoute`, `useCurrentRouteNode`, and the same core re-exports — backed by `next/router`. It never loads the package root, so `next/navigation` stays out of the bundle. A Pages Router app imports **only** from `/pages`.
+`@hyeonqyu/typed-router-next/pages` exposes the same surface plus `RouterReady` / `useRouterReady` — `defineRoutes`, `attachMetadata`, `bindRoutes`, `Mount`, `TypedLink`, `useTypedRouter`, `useTypedParams`, `useTypedSearchParams`, `useTypedPathname`, `useCurrentRoute`, `useCurrentRouteNode`, and the same core re-exports — backed by `next/router`. It never loads the package root, so `next/navigation` stays out of the bundle. A Pages Router app imports **only** from `/pages`.
 
 ```ts
 // src/routes.ts
@@ -279,7 +297,7 @@ Just as in Next's filesystem router, an optional catch-all also serves the bare 
 <TypedLink href="/products" searchParams={{ q: 'books' }} hash="top" /> // ✓
 ```
 
-**Do not invent a provider or a factory.** There is no `<RoutesProvider>`, no `useAppRoutes()`, no `createAppRoutes<M, C>()(...)`. `export const routes = defineRoutes({...})` at module scope, then import it.
+**Do not invent a provider or a factory.** There is no `<RoutesProvider>`, no `useAppRoutes()`, no `createAppRoutes<M, C>()(...)`. `export const routes = defineRoutes({...})` at module scope, then import it. `routes.Mount` is not a provider the app needs: it only places a tree under a path prefix, and a tree with no `Mount` needs nothing.
 
 **Do not put `'use client'` in `routes.ts`.** It would drag the tree and its Zod schemas into the client bundle. Put it on the files that call hooks or render `TypedLink`. Conversely, never call `useTypedRouter` / `useTypedSearchParams` / `useTypedParams` / `useCurrentRoute` from a server component.
 
@@ -306,7 +324,7 @@ useTypedSearchParams('/products', { onError: 'ignore' });   // ✗ not a valid m
 
 **The tree is frozen.** `routes.routes` is deep-frozen (except `_metadata` objects); runtime mutation no-ops or throws.
 
-**A few core types are not re-exported here.** `ParseSearchParamsOptions`, `ParsePathParamsOptions`, `RawSearchParams`, `BuildHrefArgs`, `CollectedRoute` and `GetCollectedRoute` (their routes-object-taking counterpart `CollectedRouteOf` **is** re-exported), `GetRouteNode`, `RouteArgsTuple`, `SearchParamsInput/Output`, `RouteTreeInput`, and the `TypedRouter` type are absent from this package's index. `ParseSearchParamsOptions` and `ParsePathParamsOptions` are themselves absent, but their one member type **is** re-exported in each case: write `{ onError?: SearchParamsErrorMode }` / `{ onError?: PathParamsErrorMode }` rather than inlining the literals. Prefer that, or deriving the shape (`ReturnType<typeof routes.useTypedRouter>`) rather than adding a core dependency.
+**A few core types are not re-exported here.** `ParseSearchParamsOptions`, `ParsePathParamsOptions`, `RawSearchParams`, `BuildHrefArgs`, `CollectedRoute` and `GetCollectedRoute` (their routes-object-taking counterpart `CollectedRouteOf` **is** re-exported), `GetRouteNode`, `RouteArgsTuple`, `SearchParamsInput/Output`, and `RouteTreeInput` are absent from this package's index. `ParseSearchParamsOptions` and `ParsePathParamsOptions` are themselves absent, but their one member type **is** re-exported in each case: write `{ onError?: SearchParamsErrorMode }` / `{ onError?: PathParamsErrorMode }` rather than inlining the literals. Prefer that rather than adding a core dependency.
 
 ## API reference
 
@@ -317,6 +335,7 @@ Everything below is a member of the object returned by `defineRoutes`, unless ma
 | `defineRoutes` *(export)* | `(tree) => TypedRoutes<TTree>` | Entry point. `.withMeta<TMetadata, TContext>()(tree)` for a shared metadata contract. |
 | `bindRoutes` *(export)* | `(source, options?: { useResolveHref?: () => ResolveHref<TTree> }) => TypedRoutes<TTree>`, where `TTree` is `typeof source.routes` | Adds the hooks and `TypedLink` to a tree built elsewhere (core's `defineRoutes` / `attachMetadata`, a shared package). The tree type is read off `source.routes`, so no type argument is needed at any size. Reuses the source's tree, paths and parsers. `useResolveHref` sends chosen routes to another URL. `/pages` has its own, backed by `next/router`. |
 | `attachMetadata` *(export)* | `(source) => (patch) => TypedRoutes`, also `.withMeta<TMetadata, TContext>()(patch)` | For a tree declared in a shared package (usually with core's `defineRoutes`, structure only): attaches this app's metadata by pathname and returns this package's full routes object, so hooks and `TypedLink` see it. Keys are the source's pathnames — an undeclared one is a compile error. Entries merge over the source's `_metadata`; `paramSchema` / `searchParamsSchema` stay the source's. The source is not mutated. |
+| `Mount` | `({ prefix, children }) => ReactElement` | Server-safe. Places this tree under `prefix` for everything rendered inside; without it the tree lives at `/`. |
 | `TypedLink` | `<TPath>(props: TypedLinkProps<TTree, TPath>) => ReactElement` | Server-safe (no hooks). Wraps `next/link`; forwards every other prop. Props: `href`, `params`, `searchParams`, `hash`. |
 | `useTypedRouter()` | `() => { push, replace, prefetch, back, forward, refresh }` | `'use client'`. `push/replace/prefetch(pattern, args?)`; `args` also takes `scroll` (ignored by `prefetch`). |
 | `useTypedParams(pattern, opts?)` | `(pattern, { onError? }?) => PathParamsOutput<TPath, TTree>` | `'use client'`. Reads the live URL; the pattern picks the types and the `paramSchema`s applied, and is checked against the matched route — a mismatch throws `RouteMismatchError`, an ancestor is fine. Undeclared segments are `string` / `string[]`. |
@@ -346,6 +365,7 @@ Everything below is a member of the object returned by `defineRoutes`, unless ma
 | `RouteArgs<TTree, TPath>` *(type)* | `params & searchParams & { hash? }` | The rule behind every call site; absent kinds are typed `?: never`. |
 | `PathParams` / `PathParamsOutput` *(type)* | `<TPath, TTree = unknown>` | What you *write* vs. what you *read back*. Without the tree both fall back to the undeclared defaults (`string \| number` / `string`); pass `typeof routes.$types.tree` to see declared `paramSchema`s. |
 | `Params` *(type)* | `<typeof routes, TPath>` | The read side, tree already applied — prefer this to `PathParamsOutput`. |
+| `TypedRoutes` / `TypedRouter` / `CurrentRoute` / `MountProps` / `TypedLinkProps` *(type)* | `<TTree>` / `<TTree, TPath>` | The bound object, `useTypedRouter()`'s result, `useCurrentRoute()`'s result, `Mount`'s props, `TypedLink`'s props. |
 | `NavigateArgs` / `NavigateArgsTuple` / `NavigateOptions` *(type)* | Next-specific navigation args | `NavigateOptions = { scroll?: boolean }`. |
 | `BuiltinMetadata` / `RouteMetadata` / `MetadataValue` / `AnySchema` / `RouteMatch` / `RoutePaths` / `RouteChildren` / `SearchParamKeysSchema` *(type)* | core types, re-exported | `AnySchema` is structural — that is why `zod` stays optional. |
 | `searchParamKeys` *(export)* | `<TKey extends string>() => SearchParamKeysSchema<TKey>` | Declares a route's query keys with no schema library: `searchParamsSchema: searchParamKeys<'redirectUrl'>()`. Each key optional; written as `string \| number \| boolean \| bigint` (or a list), read back as `string \| string[]`; any other key is a compile error. Validates nothing, so reading returns the raw values. Keys go in the type argument — calling it without one does not compile. |

@@ -9680,7 +9680,24 @@ __metadata:
     react: "npm:^19.2.0"
     react-dom: "npm:^19.2.0"
     typescript: "npm:^5.9.3"
+    web-notes-feature: "workspace:*"
     zod: "npm:^3.24.1"
+  languageName: unknown
+  linkType: soft
+
+"next-notes-example@workspace:examples/next-notes-example":
+  version: 0.0.0-use.local
+  resolution: "next-notes-example@workspace:examples/next-notes-example"
+  dependencies:
+    "@hyeonqyu/typed-router-next": "workspace:*"
+    "@types/node": "npm:^24.10.1"
+    "@types/react": "npm:^19.2.5"
+    "@types/react-dom": "npm:^19.2.3"
+    next: "npm:^15.3.0"
+    react: "npm:^19.2.0"
+    react-dom: "npm:^19.2.0"
+    typescript: "npm:^5.9.3"
+    web-notes-feature: "workspace:*"
   languageName: unknown
   linkType: soft
 
@@ -10599,6 +10616,7 @@ __metadata:
     react-router-dom: "npm:^7.9.6"
     typescript: "npm:^5.9.3"
     vite: "npm:^6.0.1"
+    web-notes-feature: "workspace:*"
     zod: "npm:^3.24.1"
   languageName: unknown
   linkType: soft
@@ -10760,6 +10778,23 @@ __metadata:
   checksum: 10c0/7f64460b65bb02bc8371acdf89986d7fe2a380b869023550b84cb3192222203aec9416f16a8340d4e787da4e3e84d76001d3f78d5313d59948b602b2086a05a7
   languageName: node
   linkType: hard
+
+"react-notes-example@workspace:examples/react-notes-example":
+  version: 0.0.0-use.local
+  resolution: "react-notes-example@workspace:examples/react-notes-example"
+  dependencies:
+    "@hyeonqyu/typed-router-react": "workspace:*"
+    "@types/react": "npm:^19.2.5"
+    "@types/react-dom": "npm:^19.2.3"
+    "@vitejs/plugin-react": "npm:^4.3.1"
+    react: "npm:^19.2.0"
+    react-dom: "npm:^19.2.0"
+    react-router-dom: "npm:^7.9.6"
+    typescript: "npm:^5.9.3"
+    vite: "npm:^6.0.1"
+    web-notes-feature: "workspace:*"
+  languageName: unknown
+  linkType: soft
 
 "react-refresh@npm:^0.14.0, react-refresh@npm:^0.14.2":
   version: 0.14.2
@@ -13115,6 +13150,26 @@ __metadata:
   checksum: 10c0/5b61ca583a95e2dd85d7078400190efd452e05751a64accb8c06ce4db65d7e0b0cde9917d705e826a2e05cc2548f61efde115ffa374c3e436d04be45c889e5b4
   languageName: node
   linkType: hard
+
+"web-notes-feature@workspace:*, web-notes-feature@workspace:examples/web-notes-feature":
+  version: 0.0.0-use.local
+  resolution: "web-notes-feature@workspace:examples/web-notes-feature"
+  dependencies:
+    "@hyeonqyu/typed-router-core": "workspace:*"
+    "@hyeonqyu/typed-router-next": "workspace:*"
+    "@hyeonqyu/typed-router-react": "workspace:*"
+    "@types/react": "npm:^19.2.5"
+    next: "npm:^15.3.0"
+    react: "npm:^19.2.0"
+    react-router-dom: "npm:^7.9.6"
+    typescript: "npm:^5.9.3"
+    zod: "npm:^3.24.1"
+  peerDependencies:
+    next: "*"
+    react: "*"
+    react-router-dom: "*"
+  languageName: unknown
+  linkType: soft
 
 "webidl-conversions@npm:^3.0.0":
   version: 3.0.1

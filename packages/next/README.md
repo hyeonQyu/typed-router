@@ -211,6 +211,44 @@ export const routes = bindRoutes(linked, {
 - With the option set, `TypedLink` runs the hook too, so render it from client components. Without the option nothing changes.
 - `bindRoutes` from `/pages` takes the same option. The drift checks still see the route, so list it under `ignore`.
 
+### A shared feature under a prefix — `Mount`
+
+A feature package declares its tree from its own root (`/`, `/note/[id]`) and never names a prefix. The app that hosts it decides where it lives, by wrapping its layout in the tree's `Mount`:
+
+```tsx
+// app/layout.tsx — a server component
+import { notesRoutes } from '@acme/notes'; // bindRoutes(notesTree), declared with core
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <notesRoutes.Mount prefix="/notes">
+          <notesRoutes.TypedLink href="/note/[id]" params={{ id: 2 }}>
+            Note 2
+          </notesRoutes.TypedLink>{' '}
+          {/* → /notes/note/2 */}
+          {children}
+        </notesRoutes.Mount>
+      </body>
+    </html>
+  );
+}
+```
+
+The feature's pages go under `app/notes/` (`app/notes/note/[id]/page.tsx` renders the feature's note screen). Inside the `Mount`:
+
+- `push`, `replace`, `prefetch` and `TypedLink` gain the prefix: `push('/note/[id]', { params: { id: 7 } })` goes to `/notes/note/7`.
+- The URL loses it before matching: on `/notes/note/7`, `useTypedParams('/note/[id]')` returns `{ id: 7 }`, and `useCurrentRoute()`, `useTypedPathname()` and `useCurrentRouteNode()` see `/note/[id]`. `useCurrentRoute().url` stays the live `/notes/note/7`.
+- Only this tree moves. The host's own routes, rendered in the same place, are untouched.
+- A URL returned by `useResolveHref` is not a route path, so it is never prefixed.
+
+With no `Mount` above it, the tree lives at `/` and behaves exactly as if `Mount` did not exist, so the feature's own app needs nothing. `Mount` and `TypedLink` both render from server components: the prefix is applied inside client components they render through. The prefix is a live pathname, not a pattern — build one with a dynamic segment through the host's own `buildHref`. The nearest `Mount` wins. A tree is recognized by its set of pathnames, so two trees that declare exactly the same ones share a `Mount`. `routes.buildHref` is a plain function and never adds the prefix.
+
+On the Pages Router, `Mount` from `/pages` does the same, reading the page from `router.pathname` with the prefix removed; a host dynamic segment in the prefix (`pages/workspace/[ws]/notes/…`) is compared by its `router.query` value.
+
+To check a mounted tree against its pages, pass the directory it is mounted at — `findRouteDrift(notesRoutes, 'src/app/notes')`, or `findPagesDirDrift(notesRoutes, 'src/pages/notes')` — and leave that directory out of the host's own check with `ignore: ['/notes/*']`.
+
 ## 9. The Pages Router
 
 `@hyeonqyu/typed-router-next/pages` is the same surface backed by `next/router`: `defineRoutes`, `attachMetadata`, `bindRoutes`, the same hooks with the same arguments, `TypedLink`, and the same re-exports. Import everything from it. It never loads the package root, so `next/navigation` never reaches a Pages Router bundle.

@@ -1,0 +1,32 @@
+{
+  "name": "web-notes-feature",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A shared feature package — one route tree, screens for Next.js and React Router — mounted by two apps on each at different paths",
+  "exports": {
+    ".": "./src/index.ts",
+    "./next": "./src/next/index.ts",
+    "./react": "./src/react/index.ts"
+  },
+  "scripts": {
+    "type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hyeonqyu/typed-router-core": "workspace:*",
+    "@hyeonqyu/typed-router-next": "workspace:*",
+    "@hyeonqyu/typed-router-react": "workspace:*",
+    "zod": "^3.24.1"
+  },
+  "peerDependencies": {
+    "next": "*",
+    "react": "*",
+    "react-router-dom": "*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.5",
+    "next": "^15.3.0",
+    "react": "^19.2.0",
+    "react-router-dom": "^7.9.6",
+    "typescript": "^5.9.3"
+  }
+}

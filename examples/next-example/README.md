@@ -17,5 +17,6 @@ yarn workspace next-example dev
 | `/docs/a/b/c` | a catch-all reported under its declared name, `slug` |
 | `/search?q=x&category=toys` | `onError: 'default'` dropping only the invalid field |
 | `/profile`, `/orders` | route-group keys that never reach the URL |
+| `/notes`, `/notes/note/2` | a feature from [`web-notes-feature`](../web-notes-feature), declared from its own root and mounted here by `<notesRoutes.Mount prefix="/notes">` in the server `layout.tsx` — the same screens [`next-notes-example`](../next-notes-example) serves at `/` |
 
 The `react-example` in this repo declares the same tree and shares `Nav.tsx` and `RouteInspector.tsx` verbatim.

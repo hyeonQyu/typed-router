@@ -282,15 +282,15 @@ routes.paths;                       // accountRoutes.paths와 정확히 같다
 
 ### 트리를 prefix 아래에 마운트하기
 
-피처 패키지는 자기 루트를 기준으로 트리를 선언하고, 어디에 둘지는 각 앱이 정합니다. Expo Router에서는 앱이 피처 화면을 트리의 `Mount`로 감쌉니다:
+피처 패키지는 자기 루트를 기준으로 트리를 선언하고, 어디에 둘지는 각 앱이 정합니다. 앱은 피처 화면을 트리의 `Mount`로 감쌉니다 — 모든 어댑터에서 같은 컴포넌트입니다:
 
 ```tsx
 <notesRoutes.Mount prefix="/notes">
-  <Stack />
+  {children /* Next.js 레이아웃 · Expo의 <Stack /> · React Router outlet을 감싼 <Shell /> */}
 </notesRoutes.Mount>
 ```
 
-그 안에서 피처의 `push('/note/[id]', …)`는 `/notes/note/7`로 가고, `/notes/note/7`에서 `useTypedParams('/note/[id]')`는 여전히 `{ id: 7 }`을 돌려줍니다. `Mount`가 없으면 트리는 예전과 똑같이 `/`에 있으므로, 같은 피처가 단독 앱에서도 그대로 동작합니다. [자세한 내용은 Expo 가이드](./packages/expo/README.ko.md#5-트리를-prefix-아래에-마운트하기). 이를 받치는 prefix 헬퍼 — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — 는 core에 있습니다. Next.js와 React Router 어댑터는 아직 prefix를 받지 않습니다.
+그 안에서 피처의 `push('/note/[id]', …)`는 `/notes/note/7`로 가고, `/notes/note/7`에서 `useTypedParams('/note/[id]')`는 여전히 `{ id: 7 }`을 돌려줍니다. `Mount`가 없으면 트리는 예전과 똑같이 `/`에 있으므로, 같은 피처가 단독 앱에서도 그대로 동작합니다. Next.js에서는 서버 컴포넌트인 `layout.tsx`에서 `Mount`를 렌더할 수 있고, React Router에서는 호스트가 피처의 라우트 객체도 `{ path: 'notes' }` 아래에 중첩합니다. 자세한 내용은 [Next.js](./packages/next/README.ko.md#공유-피처를-prefix-아래에-붙이기--mount), [React Router](./packages/react/README.ko.md#6-공유-피처를-prefix-아래에-붙이기--bindroutes와-mount), [Expo](./packages/expo/README.ko.md#5-트리를-prefix-아래에-마운트하기) 가이드에 있습니다. 이를 받치는 prefix 헬퍼 — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — 는 core에 있습니다.
 
 ## 프레임워크 독립적인 사용
 
@@ -362,6 +362,13 @@ yarn workspace react-router-framework-example dev    # http://localhost:5174
 ```bash
 yarn workspace expo-standalone-example web
 yarn workspace expo-host-example web
+```
+
+다른 세 개는 같은 일을 웹에서 합니다 — [`web-notes-feature`](./examples/web-notes-feature)는 Next.js와 React Router 양쪽에 바인딩한 피처 하나입니다. [`next-example`](./examples/next-example)과 [`react-example`](./examples/react-example)은 이를 `/notes` 아래에 붙이고, [`next-notes-example`](./examples/next-notes-example)과 [`react-notes-example`](./examples/react-notes-example)은 `/`에서 서빙합니다. 피처 코드는 네 앱 모두 같습니다:
+
+```bash
+yarn workspace next-notes-example dev     # http://localhost:3002
+yarn workspace react-notes-example dev    # http://localhost:5175
 ```
 
 React 예제에는 `routes.collected`와 `resolveMetadata`로 만든 권한 기반 메뉴도 들어 있어서, `accessible` 메타데이터 빌트인이 설명에 그치지 않고 실제로 동작하는 모습을 보여줍니다.

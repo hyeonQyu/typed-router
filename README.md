@@ -283,15 +283,15 @@ An app that needs the shared tree's hooks but none of its own metadata binds it 
 
 ### Mounting a tree under a prefix
 
-A feature package declares its tree from its own root, and each app decides where it lives. On Expo Router, the app wraps the feature's screens in the tree's `Mount`:
+A feature package declares its tree from its own root, and each app decides where it lives. The app wraps the feature's screens in the tree's `Mount` — the same component on every adapter:
 
 ```tsx
 <notesRoutes.Mount prefix="/notes">
-  <Stack />
+  {children /* Next.js layout · <Stack /> on Expo · <Shell /> around React Router's outlet */}
 </notesRoutes.Mount>
 ```
 
-Inside it, the feature's `push('/note/[id]', …)` goes to `/notes/note/7`, and `useTypedParams('/note/[id]')` on `/notes/note/7` still returns `{ id: 7 }`. Without a `Mount`, the tree lives at `/` exactly as before, so the same feature runs unchanged in an app of its own. [Details in the Expo guide](./packages/expo/README.md#5-mount-a-tree-under-a-prefix). The prefix helpers behind it — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — are in core; the Next.js and React Router adapters do not take a prefix yet.
+Inside it, the feature's `push('/note/[id]', …)` goes to `/notes/note/7`, and `useTypedParams('/note/[id]')` on `/notes/note/7` still returns `{ id: 7 }`. Without a `Mount`, the tree lives at `/` exactly as before, so the same feature runs unchanged in an app of its own. On Next.js, `Mount` renders from a server-component `layout.tsx`; on React Router the host also nests the feature's route objects under `{ path: 'notes' }`. Details in the [Next.js](./packages/next/README.md#a-shared-feature-under-a-prefix--mount), [React Router](./packages/react/README.md#6-a-shared-feature-under-a-prefix--bindroutes-and-mount) and [Expo](./packages/expo/README.md#5-mount-a-tree-under-a-prefix) guides. The prefix helpers behind it — `joinPathPrefix`, `stripPathPrefix`, `normalizePathPrefix` — are in core.
 
 ## Framework-agnostic use
 
@@ -363,6 +363,13 @@ Three more show one Expo feature mounted in two apps — [`expo-notes-feature`](
 ```bash
 yarn workspace expo-standalone-example web
 yarn workspace expo-host-example web
+```
+
+Three more do the same on the web — [`web-notes-feature`](./examples/web-notes-feature) is one feature bound to both Next.js and React Router. [`next-example`](./examples/next-example) and [`react-example`](./examples/react-example) mount it under `/notes`; [`next-notes-example`](./examples/next-notes-example) and [`react-notes-example`](./examples/react-notes-example) serve it at `/`. The feature's code is the same in all four:
+
+```bash
+yarn workspace next-notes-example dev     # http://localhost:3002
+yarn workspace react-notes-example dev    # http://localhost:5175
 ```
 
 The React example also carries a permission-gated menu built from `routes.collected` and `resolveMetadata`, so the `accessible` metadata built-in is demonstrated rather than only described.

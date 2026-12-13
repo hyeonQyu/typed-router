@@ -1,6 +1,7 @@
 import {
   createRouteTree,
   mergeRouteMetadata,
+  normalizePathPrefix,
   type AttachedTree,
   type MetadataPatch,
   type MetadataPatchWithMeta,
@@ -14,6 +15,8 @@ import {
 } from '@hyeonqyu/typed-router-core';
 // Types only, and erased: the App Router entry's runtime never reaches this module.
 import type { TypedRoutes as AppTypedRoutes, CurrentRoute } from '../defineRoutes';
+import { MountProvider } from '../mount';
+import { mountKeyOf } from '../mountKey';
 import { toResolverHook, type BindRoutesOptions } from '../resolveHref';
 import { createTypedLink } from '../TypedLink';
 import { useCurrentRouteImpl, useCurrentRouteNodeImpl, useTypedParamsImpl, useTypedRouterImpl, useTypedSearchParamsImpl } from './hooks';
@@ -42,9 +45,16 @@ export type TypedRoutes<TTree> = Omit<AppTypedRoutes<TTree>, 'useTypedRouter'> &
 const bind = <TTree,>(source: RouteTree<TTree>, options?: BindRoutesOptions<TTree>): TypedRoutes<TTree> => {
   const untyped = source as RouteTree<unknown>;
   const useResolveHref = toResolverHook(options);
+  const mountKey = mountKeyOf(untyped);
 
   return {
     ...source,
+
+    Mount: ({ prefix, children }) => (
+      <MountProvider mountKey={mountKey} prefix={normalizePathPrefix(prefix)}>
+        {children}
+      </MountProvider>
+    ),
 
     TypedLink: createTypedLink<TTree>(untyped, useResolveHref),
 
@@ -82,7 +92,7 @@ const bind = <TTree,>(source: RouteTree<TTree>, options?: BindRoutesOptions<TTre
 
 /**
  * Gives a route tree built elsewhere — core's `defineRoutes`, core's `attachMetadata`, a
- * shared package — the Pages Router hooks and `TypedLink`, without declaring it again.
+ * shared package — the Pages Router hooks, `TypedLink` and `Mount`, without declaring it again.
  *
  * ```ts
  * import { bindRoutes } from '@hyeonqyu/typed-router-next/pages';
@@ -129,7 +139,8 @@ export const defineRoutes = Object.assign(<const TTree extends RouteTreeInput>(t
  *
  * Keys are the source's pathnames. Each entry is merged over the source's `_metadata`;
  * routes left out keep theirs, and `paramSchema` / `searchParamsSchema` stay the
- * source's. The source is not mutated.
+ * source's. The source is not mutated. The result declares the source's pathnames, so it
+ * shares the source's `Mount`.
  */
 export const attachMetadata = <TTree,>(source: { routes: TTree }) =>
   Object.assign(

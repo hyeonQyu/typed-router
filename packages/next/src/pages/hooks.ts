@@ -1,5 +1,8 @@
 import {
   assertRouteMatches,
+  parseSegment,
+  splitPath,
+  stripPathPrefix,
   type BuildHrefArgs,
   type CollectedRoute,
   type ParsePathParamsOptions,
@@ -10,6 +13,7 @@ import {
 import { useRouter } from 'next/router';
 import { useMemo } from 'react';
 import type { RawCurrentRoute } from '../client';
+import { useTreePrefix } from '../mount';
 import { isAbsoluteUrl, toHref, type UseRawResolveHref } from '../resolveHref';
 import type { PagesNavigateOptions } from './navigation.types';
 
@@ -59,6 +63,47 @@ const searchOf = (asPath: string): string => {
   return start === -1 ? '' : beforeHash.slice(start + 1);
 };
 
+type Query = Record<string, string | string[] | undefined>;
+
+/**
+ * The page's pattern with the host's dynamic segments inside the mount point filled in
+ * from `router.query` — `/workspace/[ws]/notes/note/[id]` under `/workspace/42/notes` is
+ * `/workspace/42/notes/note/[id]` — so core's `stripPathPrefix` can compare it with the
+ * prefix, which is a live path. The tree's own segments below stay patterns.
+ *
+ * `undefined` when such a segment has no value yet: on a statically optimized page,
+ * `router.query` is empty until hydration. A catch-all inside the mount point is left as
+ * written, and never equals a prefix segment, which cannot be a pattern.
+ *
+ * Next refuses a page whose path repeats a slug name, so a host segment can never share
+ * a name with one of the tree's, as it can on Expo Router.
+ */
+const fillMountPoint = (prefix: string, page: string, query: Query): string | undefined => {
+  const depth = splitPath(prefix).length;
+  const filled: string[] = [];
+
+  for (const [index, segment] of splitPath(page).entries()) {
+    const pattern = parseSegment(segment);
+
+    if (index >= depth || pattern.kind !== 'dynamic') {
+      filled.push(segment);
+      continue;
+    }
+
+    const value = query[pattern.name];
+    if (typeof value !== 'string') return undefined;
+    filled.push(encodeURIComponent(value));
+  }
+
+  return `/${filled.join('/')}`;
+};
+
+/** The page's pattern with the mount prefix removed, or `null` when the page does not live under it. */
+const stripPagePrefix = (prefix: string, page: string, query: Query): string | null => {
+  const filled = fillMountPoint(prefix, page, query);
+  return filled === undefined ? null : stripPathPrefix(prefix, filled);
+};
+
 const findRoute = (routes: RouteTree<unknown>, path: string): CollectedRoute | undefined =>
   (routes.collected as readonly CollectedRoute[]).find((route) => route.path === path);
 
@@ -67,7 +112,7 @@ const findRoute = (routes: RouteTree<unknown>, path: string): CollectedRoute | u
  * segments are path params — and Next fills those over any search param of the same
  * name — so picking them by name recovers exactly what `match()` would have produced.
  */
-const pickParams = (route: CollectedRoute, query: Record<string, string | string[] | undefined>): Record<string, string | string[]> => {
+const pickParams = (route: CollectedRoute, query: Query): Record<string, string | string[]> => {
   const params: Record<string, string | string[]> = {};
 
   for (const segment of route.segments) {
@@ -83,9 +128,12 @@ const pickParams = (route: CollectedRoute, query: Record<string, string | string
 export const useCurrentRouteImpl = (routes: RouteTree<unknown>): RawCurrentRoute => {
   const { pathname: page, asPath, query } = useRouter();
   const url = pathOf(asPath);
+  const prefix = useTreePrefix(routes);
 
   return useMemo(() => {
-    const route = findRoute(routes, page);
+    // A page outside the mount prefix is none of this tree's routes.
+    const own = stripPagePrefix(prefix, page, query);
+    const route = own === null ? undefined : findRoute(routes, own);
 
     return {
       pathname: route?.path ?? null,
@@ -94,7 +142,7 @@ export const useCurrentRouteImpl = (routes: RouteTree<unknown>): RawCurrentRoute
       metadata: (route?.metadata as RouteMetadata | undefined) ?? null,
       params: route ? pickParams(route, query) : {},
     };
-  }, [routes, page, url, query]);
+  }, [routes, page, url, query, prefix]);
 };
 
 type ParseUntyped = (path: string, raw: Iterable<[string, string]>, options?: ParseSearchParamsOptions) => unknown;
@@ -132,10 +180,17 @@ const lacksRequiredParam = (routes: RouteTree<unknown>, pathname: string, params
   ) ?? false;
 
 export const useTypedParamsImpl = (routes: RouteTree<unknown>, pathname: string, options?: ParsePathParamsOptions): unknown => {
-  const { isReady } = useRouter();
+  const { isReady, pathname: page, query } = useRouter();
+  const prefix = useTreePrefix(routes);
   const { pathname: matched, params } = useCurrentRouteImpl(routes);
   const onError = options?.onError;
   const parse = routes.parseParams as ParseParamsUntyped;
+
+  // A host segment in the mount point with no value yet means the page is not known to be
+  // under the mount at all — not that it is somewhere else.
+  if (!isReady && fillMountPoint(prefix, page, query) === undefined) {
+    throw new RouteNotReadyError('useTypedParams', pathname, 'dynamic segments');
+  }
 
   // Outside the memo, so every render is checked rather than only the ones that recompute.
   assertRouteMatches('useTypedParams', pathname, matched);
@@ -168,9 +223,10 @@ export type RawTypedRouter = {
 export const useTypedRouterImpl = (routes: RouteTree<unknown>, useResolveHref: UseRawResolveHref): RawTypedRouter => {
   const router = useRouter();
   const resolve = useResolveHref();
+  const prefix = useTreePrefix(routes);
 
   return useMemo(() => {
-    const hrefOf = (pathname: string, args?: RawNavigateArgs) => toHref(routes, resolve, pathname, args);
+    const hrefOf = (pathname: string, args?: RawNavigateArgs) => toHref(routes, resolve, pathname, args, prefix);
     const optionsOf = (args?: RawNavigateArgs) => ({ scroll: args?.scroll, shallow: args?.shallow });
 
     // An absolute URL needs nothing special on `push`: the Pages Router hard-navigates to a non-local one.
@@ -188,5 +244,5 @@ export const useTypedRouterImpl = (routes: RouteTree<unknown>, useResolveHref: U
       // closest match: data fetching runs again and client state survives.
       refresh: () => router.replace(router.asPath, undefined, { scroll: false }),
     };
-  }, [router, routes, resolve]);
+  }, [router, routes, resolve, prefix]);
 };

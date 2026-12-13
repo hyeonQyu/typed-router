@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom';
+import { notesRouteObjects, notesRoutes } from 'web-notes-feature/react';
 import { Nav } from './components/Nav';
-import { card, page } from './components/ui';
+import { card, page, subtleLink } from './components/ui';
 import { routes } from './routes';
 
 const Shell = () => (
@@ -10,6 +11,15 @@ const Shell = () => (
       One route tree drives the pathnames, params, search params — and the router config itself.
     </p>
     <Nav />
+    <p style={{ fontSize: 14, marginTop: '-1rem', marginBottom: '1.5rem' }}>
+      Mounted feature: {/* The feature's tree says `/`; the Mount around this shell puts it at `/notes`. */}
+      <notesRoutes.TypedLink href="/" style={subtleLink} data-testid="notes-entry">
+        Notes
+      </notesRoutes.TypedLink>
+      <notesRoutes.TypedLink href="/note/[id]" params={{ id: 2 }} style={subtleLink}>
+        Note 2
+      </notesRoutes.TypedLink>
+    </p>
     <Outlet />
   </main>
 );
@@ -29,13 +39,25 @@ const NotFound = () => (
  * and a catch-all that the tree knows nothing about.
  *
  * The zero-config version is simply `createBrowserRouter(routes.toRouteObjects())`.
+ *
+ * The notes feature brings its own tree, declared from its own root in
+ * `web-notes-feature`. This app nests its route objects under `notes` and wraps the
+ * shell in `notesRoutes.Mount`, so the feature's links and hooks agree with where it
+ * now lives — without the feature naming `/notes` anywhere. The Mount sits above the
+ * shell rather than on the `notes` route so the shell's links *into* the feature get the
+ * prefix too; this app's own `routes` are untouched by it.
  */
 const router = createBrowserRouter([
   {
-    element: <Shell />,
+    element: (
+      <notesRoutes.Mount prefix="/notes">
+        <Shell />
+      </notesRoutes.Mount>
+    ),
     children: [
       { index: true, element: <Navigate to="/home" replace /> },
       ...routes.toRouteObjects(),
+      { path: 'notes', children: notesRouteObjects() },
       { path: '*', element: <NotFound /> },
     ],
   },

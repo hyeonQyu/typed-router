@@ -759,6 +759,11 @@ test('a root mount leaves every href exactly as buildHref wrote it', () => {
   assert.equal(joinPathPrefix('/', '/'), '/');
 });
 
+test('a root prefix hands any href back untouched, so a tree with no Mount behaves as before', () => {
+  assert.equal(joinPathPrefix('/', '//dashboard'), '//dashboard');
+  assert.equal(joinPathPrefix('/', 'https://example.com/a'), 'https://example.com/a');
+});
+
 test('joinPathPrefix refuses anything that is not a path built from the tree', () => {
   assert.throws(() => joinPathPrefix('/notes', 'https://example.com/a'), /expects an href built from a declared path/);
   assert.throws(() => joinPathPrefix('/notes', '//cdn.example.com/a'), /expects an href built from a declared path/);

@@ -4,11 +4,11 @@
  * Everything a Pages Router app needs is exported from here, so it never has to import
  * the package root, whose hooks sit on `next/navigation`.
  */
-export type { CurrentRoute } from '../defineRoutes';
+export type { CurrentRoute, MountProps } from '../defineRoutes';
 export type { NavigateOptions } from '../navigation.types';
 export type { BindRoutesOptions, ResolveHref, ResolveHrefRoute } from '../resolveHref';
 export type { TypedLinkProps } from '../TypedLink';
-export { attachMetadata, bindRoutes, defineRoutes, type TypedRoutes } from './defineRoutes';
+export { attachMetadata, bindRoutes, defineRoutes, type TypedRouter, type TypedRoutes } from './defineRoutes';
 export { RouteNotReadyError } from './hooks';
 export type { PagesNavigateArgs, PagesNavigateArgsTuple, PagesNavigateOptions } from './navigation.types';
 export { RouterReady, useRouterReady } from './ready';
